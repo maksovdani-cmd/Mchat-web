@@ -6258,11 +6258,14 @@ async function mxSendAttachment(chatId, file, opts) {
 }
 
 // Не даём бесплатному хостингу уснуть: раз в 10 минут стучимся на /ping
-setInterval(() => { fetch('/ping', { cache: 'no-store' }).catch(() => {}); }, 10 * 60 * 1000);
+(function () {
+  const ping = () => { fetch('/ping', { cache: 'no-store' }).catch(() => {}); };
+  setInterval(ping, 4 * 60 * 1000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') ping(); });
+})();
 
 init();
 document.addEventListener('DOMContentLoaded', () => {
   setupPinchZoom(document.getElementById('pv-img'));
   setupTextPinchScale();
 });
-  

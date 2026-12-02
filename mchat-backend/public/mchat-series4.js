@@ -57,7 +57,16 @@
   if (window.visualViewport) visualViewport.addEventListener('resize', repositionOpen, { passive: true });
   window.addEventListener('resize', repositionOpen, { passive: true });
 
-  /* ═════════ 7. Прокрутка: не «кидает» вниз при реакции/удалении медиа ═════════ */
+  /* ═════════ 7. Прокрутка: чат стоит на месте при отправке, входящих, реакциях и удалении медиа ═════════
+     Раньше после отправки или нового сообщения чат «улетал» в самое начало: каждое сообщение имело content-visibility:auto
+     (высота «на глаз» 56px), поэтому после перерисовки браузер считал высоту чата неверно. Теперь:
+       • «внизу» = не дальше NEAR_PX от нижнего края → остаёмся внизу (новое сообщение просто появляется);
+       • иначе запоминаем сообщение у верхнего края и после перерисовки возвращаем его на то же место — чат не двигается;
+       • картинки при перерисовке пересоздаются и на миг имеют нулевую высоту — место под них резервируем (aspect-ratio),
+         а когда они догрузились, возвращаемся к нижнему краю / к якорю, пока человек сам не тронул ленту. */
+  const NEAR_PX = 90;
+  const ASPECT = new Map();           // адрес картинки → [ширина, высота] (естественные размеры)
+  let scStick = null, scHold = null;      // scStick — держимся за низ; scHold — держимся за сообщение {id, off}
   let freshId = null;
   if (typeof window.openChat === 'function') {
     const _open = window.openChat;
@@ -66,54 +75,150 @@
       try { return await _open.apply(this, arguments); } finally { setTimeout(() => { if (freshId === id) freshId = null; }, 0); }
     };
   }
+  const msgSel = (id) => '.msg[data-id="' + (window.CSS && CSS.escape ? CSS.escape(id) : String(id).replace(/"/g, '\\"')) + '"]';
+  function firstVisible(c) {
+    const cr = c.getBoundingClientRect();
+    for (const el of c.querySelectorAll('.msg[data-id]')) {
+      if (el.style.display === 'none') continue;
+      const r = el.getBoundingClientRect();
+      if (r.height > 0 && r.bottom > cr.top + 4) return { id: el.dataset.id, off: r.top - cr.top };
+    }
+    return null;
+  }
+  function alignAnchor(c, a) {
+    const el = c.querySelector(msgSel(a.id));
+    if (!el || el.style.display === 'none') return false;
+    const d = (el.getBoundingClientRect().top - c.getBoundingClientRect().top) - a.off;
+    if (Math.abs(d) > 0.5) c.scrollTop += d;
+    return true;
+  }
+  function reserveMedia(c) {
+    // у картинки, которую уже показывали, размеры известны: подставляем их сразу, и высота не прыгает, пока файл догружается
+    c.querySelectorAll('img[src]').forEach((im) => {
+      if (im.getAttribute('width') || im.getAttribute('height')) return;
+      const d = ASPECT.get(im.getAttribute('src'));
+      if (d) { im.setAttribute('width', d[0]); im.setAttribute('height', d[1]); }
+    });
+  }
+  let scrollBound = null;
+  function bindScroller(c) {
+    if (scrollBound === c) return;
+    scrollBound = c;
+    const settle = (e) => {
+      const t = e.target;
+      if (!t || (t.tagName !== 'IMG' && t.tagName !== 'VIDEO')) return;
+      if (t.tagName === 'IMG' && t.naturalWidth) { if (ASPECT.size > 400) ASPECT.clear(); ASPECT.set(t.getAttribute('src'), [t.naturalWidth, t.naturalHeight]); }
+      const now = Date.now();
+      if (scStick && now < scStick.until) c.scrollTop = c.scrollHeight;
+      else if (scHold && now < scHold.until) alignAnchor(c, scHold);
+    };
+    ['load', 'error', 'loadedmetadata'].forEach((ev) => c.addEventListener(ev, settle, true));
+    // как только человек сам тронул ленту — больше не вмешиваемся
+    const free = () => { scStick = null; scHold = null; };
+    ['touchstart', 'wheel', 'mousedown', 'keydown'].forEach((ev) => c.addEventListener(ev, free, { passive: true }));
+  }
   const _render = window.renderMessages;
   window.renderMessages = function (id) {
     const c = $('messages-container');
     if (!c || typeof _render !== 'function') return _render && _render.apply(this, arguments);
-    const list = msgsOf(id);
+    bindScroller(c);
     const fresh = freshId === id || c.dataset.mxChat !== id || !c.firstElementChild;
-    let near = true, anchor = null;
+    const top0 = c.scrollTop;
+    let atBottom = true, anchor = null;
     if (!fresh) {
-      near = c.scrollHeight - c.scrollTop - c.clientHeight < 2;
-      if (!near) {
-        const cr = c.getBoundingClientRect();
-        for (const el of c.querySelectorAll('.msg[data-id]')) {
-          if (el.style.display === 'none') continue;
-          const r = el.getBoundingClientRect();
-          if (r.bottom > cr.top + 4) { anchor = { id: el.dataset.id, off: r.top - cr.top }; break; }
-        }
-      }
+      atBottom = c.scrollHeight - c.scrollTop - c.clientHeight <= NEAR_PX;
+      if (!atBottom) anchor = firstVisible(c);
     }
     const out = _render.apply(this, arguments);
     c.dataset.mxChat = id;
     try { buildAlbums(c, id); } catch (e) { console.warn('albums', e); }
     try { decorateVoices(c); } catch (e) { console.warn('voices', e); }
-    if (fresh || near) c.scrollTop = c.scrollHeight;
-    else if (anchor) {
-      const el2 = c.querySelector('.msg[data-id="' + CSS.escape(anchor.id) + '"]');
-      if (el2 && el2.style.display !== 'none') { c.scrollTop += (el2.getBoundingClientRect().top - c.getBoundingClientRect().top) - anchor.off; }
+    try { reserveMedia(c); } catch (e) { /* noop */ }
+    if (fresh || atBottom) {
+      c.scrollTop = c.scrollHeight;
+      scStick = { until: Date.now() + 3000 }; scHold = null;
+    } else if (anchor && alignAnchor(c, anchor)) {
+      scHold = { id: anchor.id, off: anchor.off, until: Date.now() + 1500 }; scStick = null;
+    } else {
+      c.scrollTop = top0; scStick = null; scHold = null;
     }
     return out;
   };
 
-  /* Ответ свайпом влево: использует тот же mxReplyTo, что и пункт меню. */
-  const messageScroller = $('messages-container');
-  if (messageScroller) {
-    let swipe = null;
-    messageScroller.addEventListener('pointerdown', (e) => {
-      const type = typeof currentChatMeta !== 'undefined' && currentChatMeta && currentChatMeta.type;
-      if (type !== 'DIRECT' && type !== 'GROUP') return;
-      const msg = e.target.closest('.msg[data-id]');
-      if (!msg || e.button !== 0 || e.target.closest('button,a,input,audio')) return;
-      swipe = { id: msg.dataset.id, x: e.clientX, y: e.clientY, pointerId: e.pointerId };
+  /* ═════════ Ответ свайпом влево (текст, стикер, фото, видео, кружок, голосовое, альбом) ═════════
+     Сообщение «едет» за пальцем, справа появляется значок ответа; на пороге — лёгкая вибрация, при отпускании включается
+     тот же режим ответа, что и пункт меню «Ответить». Вертикальная прокрутка не мешает (touch-action: pan-y в CSS). */
+  const SW_TRIGGER = 56, SW_MAX = 84;
+  const SW_ICON = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 016 6v2"/></svg>';
+  const SW_SKIP = 'a,button,input,textarea,select,audio,.mx-prog,.mx-chip,.mx-callmsg,.mx-poll,.mx-location';
+  let sw = null, swBlockClickUntil = 0;
+  function swCanReply() {
+    const row = $('mx-input-row');
+    if (!row || row.style.display === 'none') return false;          // в канале / без права писать — отвечать нельзя
+    try { if (typeof window.mxSelActive === 'function' && window.mxSelActive()) return false; } catch (e) { /* noop */ }
+    return !window._mxEditingId;
+  }
+  function swIcon() {
+    let ic = $('mx-swipe-ico');
+    if (!ic) { ic = document.createElement('div'); ic.id = 'mx-swipe-ico'; ic.className = 'mx-swipe-ico'; ic.innerHTML = SW_ICON; document.body.appendChild(ic); }
+    return ic;
+  }
+  function swFinish(reply) {
+    const s = sw; sw = null; if (!s) return;
+    if (s.icon) s.icon.style.opacity = '0';
+    if (s.engaged) {
+      swBlockClickUntil = Date.now() + 400;
+      s.el.classList.remove('mx-swiping');
+      s.el.classList.add('mx-swipe-back');
+      s.el.style.transform = '';
+      const done = () => { s.el.classList.remove('mx-swipe-back'); s.el.removeEventListener('transitionend', done); };
+      s.el.addEventListener('transitionend', done); setTimeout(done, 400);
+      if (reply && typeof window.mxReplyTo === 'function') window.mxReplyTo(s.id);
+    }
+  }
+  const scroller = $('messages-container');
+  if (scroller) {
+    scroller.addEventListener('pointerdown', (e) => {
+      if (sw) swFinish(false);
+      if (e.pointerType === 'mouse' || e.isPrimary === false || e.button > 0 || !swCanReply()) return;
+      if (!e.target.closest || e.target.closest(SW_SKIP)) return;
+      const vid = e.target.closest('video.mx-video'); if (vid) { const r = vid.getBoundingClientRect(); if (e.clientY - r.top > r.height * 0.65) return; }   // не мешаем полосе управления видео
+      const tile = e.target.closest('.mx-alb-tile[data-mid]');
+      const el = e.target.closest('.msg[data-id]');
+      if (!el || el.classList.contains('mx-callmsg')) return;
+      const id = tile ? tile.dataset.mid : el.dataset.id;
+      const m = findMsg(id); if (!m || m.pending || m.kind === 'CALL') return;
+      sw = { id, el, pid: e.pointerId, x: e.clientX, y: e.clientY, engaged: false, passed: false, icon: null, rect: el.getBoundingClientRect() };
     }, { passive: true });
-    messageScroller.addEventListener('pointerup', (e) => {
-      if (!swipe || swipe.pointerId !== e.pointerId) return;
-      const dx = e.clientX - swipe.x, dy = e.clientY - swipe.y, id = swipe.id;
-      swipe = null;
-      if (dx < -55 && Math.abs(dx) > Math.abs(dy) * 1.3 && typeof window.mxReplyTo === 'function') window.mxReplyTo(id);
+    scroller.addEventListener('pointermove', (e) => {
+      if (!sw || sw.pid !== e.pointerId) return;
+      const dx = e.clientX - sw.x, dy = e.clientY - sw.y;
+      if (!sw.engaged) {
+        if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) { sw = null; return; }          // это прокрутка
+        if (dx > 10) { sw = null; return; }                                                   // вправо — не наш жест
+        if (-dx < 10 || -dx < Math.abs(dy) * 1.2) return;
+        sw.engaged = true; sw.el.classList.remove('mx-swipe-back'); sw.el.classList.add('mx-swiping');
+        sw.icon = swIcon();
+        const cr = scroller.getBoundingClientRect();
+        sw.icon.style.left = Math.round(cr.right - 44) + 'px';
+        sw.icon.style.top = Math.round(sw.rect.top + Math.min(sw.rect.height, 120) / 2 - 16) + 'px';
+        try { scroller.setPointerCapture(e.pointerId); } catch (er) { /* noop */ }
+      }
+      const d = -dx;
+      const tx = d <= SW_TRIGGER ? d : Math.min(SW_MAX, SW_TRIGGER + (d - SW_TRIGGER) * 0.35);
+      sw.el.style.transform = 'translateX(' + (-tx).toFixed(1) + 'px)';
+      const prog = Math.min(1, tx / SW_TRIGGER);
+      sw.icon.style.opacity = String(prog);
+      sw.icon.style.transform = 'scale(' + (0.5 + 0.5 * prog).toFixed(2) + ')';
+      const hit = d >= SW_TRIGGER;
+      sw.icon.classList.toggle('hit', hit);
+      if (hit && !sw.passed) { sw.passed = true; vibrate(10); } else if (!hit) sw.passed = false;
     }, { passive: true });
-    messageScroller.addEventListener('pointercancel', () => { swipe = null; }, { passive: true });
+    const end = (e, ok) => { if (!sw || sw.pid !== e.pointerId) return; swFinish(ok && sw.passed); };
+    scroller.addEventListener('pointerup', (e) => end(e, true), { passive: true });
+    scroller.addEventListener('pointercancel', (e) => end(e, false), { passive: true });
+    // после свайпа не даём «клику» открыть панель реакций
+    scroller.addEventListener('click', (e) => { if (Date.now() < swBlockClickUntil) { e.stopPropagation(); e.preventDefault(); } }, true);
   }
 
   /* ═════════ 1. Реакции с мини-аватарками ═════════ */

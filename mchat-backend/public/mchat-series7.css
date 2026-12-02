@@ -16,8 +16,7 @@ body{ overscroll-behavior:none; }
 
 /* длинные чаты: браузер не рисует то, чего не видно */
 #messages-container{ overscroll-behavior:contain; -webkit-overflow-scrolling:touch; contain:layout style; scroll-behavior:auto; }
-#messages-container > .msg,
-#messages-container > .mx-day{ content-visibility:auto; contain-intrinsic-size:auto 56px; }
+/* content-visibility на сообщениях убран: из-за высоты «на глаз» (56px) после каждой перерисовки чат улетал в самое начало */
 #chat-list > .chat-item,.chat-item{ content-visibility:auto; contain-intrinsic-size:auto 68px; }
 #messages-container img,#messages-container video{ transform:translateZ(0); }
 

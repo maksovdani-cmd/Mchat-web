@@ -1,4 +1,4 @@
-  /* ============================================================
+/* ============================================================
      Mchat · серия 4 — стили (подключается после mchat-fixes.css)
      ============================================================ */
 
@@ -133,3 +133,10 @@
   /* ── Выбор языка ── */
   .mx-lang-row{display:flex;align-items:center;justify-content:space-between;width:100%;background:var(--surf);border:none;border-radius:14px;padding:14px 16px;margin-bottom:8px;color:var(--text);font-size:15px;cursor:pointer;font-family:var(--font);text-align:left;}
   .mx-lang-row.on{background:var(--accent);color:#fff;font-weight:600;}
+
+/* Ответ свайпом влево: вертикальную прокрутку и щипок отдаём браузеру, горизонтальный жест — нашему скрипту */
+#messages-container .msg{touch-action:pan-y pinch-zoom;}
+#messages-container .msg.mx-swiping{transition:none !important;animation:none !important;will-change:transform;-webkit-user-select:none;user-select:none;}
+#messages-container .msg.mx-swipe-back{transition:transform .22s cubic-bezier(.2,.8,.2,1) !important;}
+.mx-swipe-ico{position:fixed;z-index:60;width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:rgba(128,128,150,.38);color:#fff;opacity:0;transform:scale(.5);pointer-events:none;transition:background .15s,opacity .12s;}
+.mx-swipe-ico.hit{background:var(--accent,#6c6cf5);}

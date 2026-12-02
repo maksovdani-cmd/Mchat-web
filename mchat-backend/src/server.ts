@@ -186,12 +186,18 @@ setInterval(() => purgeExpiredAndBroadcast().catch((e) => console.error('purge d
 setInterval(() => purgeViewOnceAndBroadcast().catch((e) => console.error('purge view-once', e)), 2 * 60 * 1000).unref(); // одноразовые медиа, которые открыли и бросили
 setInterval(() => purgeExpiredStories().catch((e) => console.error('purge stories', e)), 60 * 60 * 1000).unref();
 
-// Чтобы бесплатный Render не засыпал: раз в 10 минут сервер сам стучится на свой /ping (только в проде)
+// Чтобы бесплатный Render не засыпал (он усыпляет сервис после ~15 минут без входящих запросов):
+// сервер сам стучится на свой публичный /ping каждые 4 минуты — запрос идёт через прокси Render и считается активностью.
+// Адрес берём из RENDER_EXTERNAL_URL (его Render задаёт сам), иначе из APP_URL. Только в проде.
 if (config.isProd) {
-  const SERVER_URL = config.appOrigin;
-  setInterval(() => {
-    fetch(`${SERVER_URL}/ping`).catch((e) => console.error('self ping', e instanceof Error ? e.message : e));
-  }, 10 * 60 * 1000).unref();
+  const SERVER_URL = (process.env.RENDER_EXTERNAL_URL || config.appOrigin).replace(/\/+$/, '');
+  const selfPing = () => {
+    fetch(`${SERVER_URL}/ping`, { signal: AbortSignal.timeout(15_000), headers: { 'user-agent': 'mchat-keepalive' } })
+      .then((r) => { if (!r.ok) console.error('self ping: HTTP', r.status); })
+      .catch((e) => console.error('self ping', e instanceof Error ? e.message : e));
+  };
+  setTimeout(selfPing, 30_000).unref();
+  setInterval(selfPing, 4 * 60 * 1000).unref();
 }
 
 server.listen(config.PORT, () => {
