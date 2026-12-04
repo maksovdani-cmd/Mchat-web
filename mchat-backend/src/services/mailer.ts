@@ -12,6 +12,12 @@ const transport = config.SMTP_HOST
 
 export const mailEnabled = () => !!config.BREVO_API_KEY || transport !== null;
 
+// Подсказки в логах Render: почему не уходят письма с кодом
+if (config.isProd) {
+  if (!mailEnabled()) console.warn('📧 Почта НЕ настроена: нет BREVO_API_KEY — коды входа на email отправляться не будут');
+  else if (/example\.com/i.test(config.MAIL_FROM)) console.warn('📧 MAIL_FROM = «' + config.MAIL_FROM + '» — это заглушка. Укажите подтверждённый в Brevo адрес, например: Mchat <ваш@gmail.com>');
+}
+
 /** «Mchat <me@gmail.com>» → { name, email } */
 function parseFrom(from: string): { name: string; email: string } {
   const m = /^\s*"?([^"<]*?)"?\s*<([^>]+)>\s*$/.exec(from);
@@ -35,7 +41,11 @@ export async function sendLoginCodeEmail(to: string, code: string, label: string
         signal: AbortSignal.timeout(15_000),
       });
       if (!r.ok) {
-        console.error('Brevo: письмо не отправлено', r.status, (await r.text()).slice(0, 300));
+        const body = (await r.text()).slice(0, 300);
+        const hint = r.status === 401 ? ' → неверный BREVO_API_KEY (нужен API-ключ, не SMTP-пароль)'
+          : r.status === 400 || r.status === 403 ? ' → вероятно, адрес отправителя (' + parseFrom(config.MAIL_FROM).email + ') не подтверждён в Brevo: Senders, Domains & IPs → Senders'
+          : '';
+        console.error('Brevo: письмо не отправлено', r.status, body + hint);
         return false;
       }
       return true;

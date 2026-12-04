@@ -140,3 +140,18 @@
 #messages-container .msg.mx-swipe-back{transition:transform .22s cubic-bezier(.2,.8,.2,1) !important;}
 .mx-swipe-ico{position:fixed;z-index:60;width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:rgba(128,128,150,.38);color:#fff;opacity:0;transform:scale(.5);pointer-events:none;transition:background .15s,opacity .12s;}
 .mx-swipe-ico.hit{background:var(--accent,#6c6cf5);}
+
+/* iPhone в режиме приложения: если iOS отдал нулевой отступ сверху, берём запасной (--sat-fix, см. mchat-series4.js) */
+html.ios-sat-fix .topbar{padding-top:calc(var(--sat-fix) + 8px);}
+html.ios-sat-fix .coh,
+html.ios-sat-fix #s-chat-open .coh{padding-top:calc(var(--sat-fix) + 8px);}
+html.ios-sat-fix .login-inner{padding-top:calc(var(--sat-fix) + 12px);}
+html.ios-sat-fix #s-code > .login-inner > button{top:calc(var(--sat-fix) + 8px) !important;}
+html.ios-sat-fix .mx-island{top:calc(var(--sat-fix) + 8px);}
+html.ios-sat-fix #mx6-reqs,
+html.ios-sat-fix .mx-toast{top:calc(var(--sat-fix) + 8px);}
+html.ios-sat-fix .reels-header-overlay{top:calc(var(--sat-fix) + 8px);}
+html.ios-sat-fix .mx-f-head,
+html.ios-sat-fix .mx-stk-top,
+html.ios-sat-fix .mx-alb-top,
+html.ios-sat-fix .mx-cam-top{padding-top:calc(var(--sat-fix) + 8px);}

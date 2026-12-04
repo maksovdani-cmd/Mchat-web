@@ -221,6 +221,29 @@
     scroller.addEventListener('click', (e) => { if (Date.now() < swBlockClickUntil) { e.stopPropagation(); e.preventDefault(); } }, true);
   }
 
+  /* ═════════ iPhone: запасной отступ под «остров»/вырез ═════════
+     В режиме приложения (с экрана «Домой») iOS иногда отдаёт env(safe-area-inset-top) = 0 — тогда шапки и кнопки уезжают
+     под системный остров и их почти не видно. Меряем реальный отступ; если он 0, а устройство с вырезом, включаем запасной
+     (--sat-fix, 47px у модели с «чёлкой», 59px у Dynamic Island) — стили html.ios-sat-fix лежат в mchat-series4.css. */
+  (function iosTopInset() {
+    if (!/iPhone|iPod/.test(navigator.userAgent || '') || !document.body) return;
+    const probe = document.createElement('div');
+    probe.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:0;padding-top:env(safe-area-inset-top,0px);visibility:hidden;pointer-events:none';
+    document.body.appendChild(probe);
+    const check = () => {
+      const px = parseFloat(getComputedStyle(probe).paddingTop) || 0;
+      const standalone = navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+      const tall = Math.max(screen.width, screen.height) >= 812;      // у моделей без выреза экран ниже
+      const portrait = window.innerHeight > window.innerWidth;
+      const on = standalone && tall && portrait && px < 1;
+      document.documentElement.style.setProperty('--sat-fix', on ? (Math.max(screen.width, screen.height) >= 852 ? 59 : 47) + 'px' : '0px');
+      document.documentElement.classList.toggle('ios-sat-fix', on);
+    };
+    check();
+    window.addEventListener('resize', check);
+    window.addEventListener('orientationchange', () => setTimeout(check, 200));
+  })();
+
   /* ═════════ 1. Реакции с мини-аватарками ═════════ */
   const GRADS = ['#6c6cf5,#9b5cf6', '#f59e0b,#ef4444', '#10b981,#06b6d4', '#ec4899,#8b5cf6', '#3b82f6,#06b6d4', '#f97316,#eab308'];
   const grad = (id) => 'linear-gradient(135deg,' + GRADS[hash(id || '?') % GRADS.length] + ')';
