@@ -166,7 +166,9 @@
   function showApprove(p) {
     var hint = $('code-hint'), codeRow = document.querySelector('#s-code .irow'), codeBtn = $('code-btn'), emailRow = $('code-email-row');
     var mins = p.expiresAt ? Math.max(1, Math.round((Date.parse(p.expiresAt) - Date.now()) / 60000)) : 10;
-    hint.textContent = 'Подтвердите вход на другом устройстве, где вы уже вошли в Mchat: откройте чат «Mchat — Безопасность» и нажмите «Это я». Либо запросите код: он придёт на почту и в этот же чат. Запрос действует ещё около ' + mins + ' мин.';
+    hint.textContent = p.emailSent
+      ? 'Код отправлен на вашу почту и в чат «Mchat — Безопасность» на устройстве, где вы уже вошли. Введите его ниже или нажмите «Это я» на том устройстве. Код действует ещё около ' + mins + ' мин.'
+      : 'Подтвердите вход на другом устройстве, где вы уже вошли в Mchat: откройте чат «Mchat — Безопасность» и нажмите «Это я». Либо запросите код: он придёт на почту и в этот же чат. Запрос действует ещё около ' + mins + ' мин.';
     var showCode = !!p.emailSent;
     if (codeRow) codeRow.style.display = showCode ? '' : 'none';
     if (codeBtn) codeBtn.style.display = showCode ? '' : 'none';

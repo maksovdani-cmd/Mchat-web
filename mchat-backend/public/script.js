@@ -1679,7 +1679,7 @@ function scStartRecord(e) {
   }
 
   try {
-    scMediaRecorder = new MediaRecorder(recordStream, Object.assign({mimeType:'video/webm;codecs=vp8,opus'}, mxRecorderBitrates(mxHdPref() ? true : false, 20)));   // история: HD-переключатель снова определяет битрейт
+    scMediaRecorder = new MediaRecorder(recordStream, Object.assign({mimeType:'video/webm;codecs=vp8,opus'}, mxRecorderBitrates('story', 20)));   // история: всегда высокое качество, файл до 10 МБ
   } catch(e) {
     scMediaRecorder = new MediaRecorder(recordStream);
   }
@@ -2056,10 +2056,10 @@ async function publishStory() {
     let mediaId;
     if (scMediaUrl) {
       let blob = await mxUrlToBlob(scMediaUrl);
-      const hd = mxHdPref();
-      if (scMediaType === 'video') blob = await mxCompressVideoBlob(blob, hd);
-      else blob = await mxCompressImage(new File([blob], 'story.jpg', { type: blob.type || 'image/jpeg' }), hd);
-      mediaId = (await MchatAPI.uploadMedia(scMediaType === 'video' ? 'video' : 'image', blob, { hd: hd })).id;
+      // истории: кнопки HD нет — всегда высокое качество, файл до 10 МБ
+      if (scMediaType === 'video') blob = await mxCompressVideoBlob(blob, 'story');
+      else blob = await mxCompressImage(new File([blob], 'story.jpg', { type: blob.type || 'image/jpeg' }), 'story');
+      mediaId = (await MchatAPI.uploadMedia(scMediaType === 'video' ? 'video' : 'image', blob, { hd: true })).id;
     }
     const r = await MchatAPI.createStory({ mediaId: mediaId, bg: scBgs[scBgIdx], textBlocks: allTextBlocks });
     myStories.push(storyFromServer(r.story));
@@ -5302,14 +5302,41 @@ function mxOpenReactions(id, evt) {
   document.getElementById('app').appendChild(panel);
   mxPositionNear(evt.currentTarget || evt.target, panel);
 }
+// Реакция «после» нажатия: у человека одна реакция на сообщение; тот же эмодзи повторно — снимает
+function mxReactionsAfter(reactions, me, emoji) {
+  const list = (reactions || []).map(r => ({ ...r, userIds: (r.userIds || []).slice(), users: r.users ? r.users.slice() : r.users }));
+  const had = list.find(r => r.userIds.includes(me.id));
+  for (const r of list) { r.userIds = r.userIds.filter(u => u !== me.id); if (r.users) r.users = r.users.filter(u => u.id !== me.id); }
+  const out = list.filter(r => r.userIds.length);
+  if (!had || had.emoji !== emoji) {
+    let ex = out.find(r => r.emoji === emoji);
+    if (!ex) { ex = { emoji, userIds: [] }; out.push(ex); }
+    ex.userIds.push(me.id);
+    if (ex.users) ex.users.push({ id: me.id, name: me.name, username: me.username, avatar: me.avatar });
+  }
+  return out;
+}
 async function mxPickReaction(id, emoji) {
   mxCloseFloating();
+  if (!currentUser) return;
+  const chatId = currentChatId;
+  const list = messages[chatId];
+  const msg = list && list.find(m => m.id === id);
+  if (!msg || msg.pending) return;
+  // реакция появляется СРАЗУ, не дожидаясь ответа сервера; при ошибке откатываем
+  const before = msg.reactions || [];
+  msg.reactions = mxReactionsAfter(before, currentUser, emoji);
+  if (currentChatId === chatId) renderMessages(chatId);
   try {
     const r = await MchatAPI.react(id, emoji);
-    const list = messages[r.chatId]; if (!list) return;
-    const msg = list.find(m => m.id === id);
-    if (msg) { msg.reactions = r.reactions || []; if (currentChatId === r.chatId) renderMessages(r.chatId); }
-  } catch (e) { showToast(MchatAPI.errorText(e)); }
+    const l2 = messages[r.chatId];
+    const m2 = l2 && l2.find(m => m.id === id);
+    if (m2) { m2.reactions = r.reactions || []; if (currentChatId === r.chatId) renderMessages(r.chatId); }
+  } catch (e) {
+    msg.reactions = before;
+    if (currentChatId === chatId) renderMessages(chatId);
+    showToast(MchatAPI.errorText(e));
+  }
 }
 
 // ============================================================
@@ -6260,7 +6287,7 @@ async function mxSendAttachment(chatId, file, opts) {
 // Не даём бесплатному хостингу уснуть: раз в 10 минут стучимся на /ping
 (function () {
   const ping = () => { fetch('/ping', { cache: 'no-store' }).catch(() => {}); };
-  setInterval(ping, 4 * 60 * 1000);
+  setInterval(ping, 14 * 60 * 1000);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') ping(); });
 })();
 

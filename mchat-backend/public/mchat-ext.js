@@ -53,15 +53,21 @@
   // Без HD: фото/видео ужимаются до ~100–200 КБ. С HD: высокое качество, до ~1–2 МБ.
   // 'best' — не выбор пользователя, а автоматический режим для кружков (лучшее качество камеры, потолок ≈ 15 МБ).
   const LIMITS = {
-    photo: { sd: { max: 200 * KB, side: 1280, q: 0.6 }, hd: { max: 2 * MB, side: 2560, q: 0.9 }, best: { max: 15 * MB, side: 3072, q: 0.92 } },
-    video: { sd: { max: 200 * KB, side: 360, audio: 16000 }, hd: { max: 2 * MB, side: 1080, audio: 64000 }, best: { max: 15 * MB, side: 1080, audio: 96000 } },
+    // 'story' — истории: кнопки HD нет, всегда высокое качество, файл до 10 МБ
+    photo: { sd: { max: 200 * KB, side: 1280, q: 0.6 }, hd: { max: 2 * MB, side: 2560, q: 0.9 }, best: { max: 15 * MB, side: 3072, q: 0.92 }, story: { max: 10 * MB, side: 2560, q: 0.95 } },
+    video: { sd: { max: 200 * KB, side: 360, audio: 16000 }, hd: { max: 2 * MB, side: 1080, audio: 64000 }, best: { max: 15 * MB, side: 1080, audio: 96000 }, story: { max: 10 * MB, side: 1080, audio: 96000 } },
   };
-  const tier = (kind, hd) => LIMITS[kind][hd === 'best' ? 'best' : hd ? 'hd' : 'sd'];
+  const tier = (kind, hd) => LIMITS[kind][hd === 'best' ? 'best' : hd === 'story' ? 'story' : hd ? 'hd' : 'sd'];
 
   /** Битрейты MediaRecorder на «живой» записи (чтобы потом не пережимать лишний раз). */
   window.mxRecorderBitrates = function (hd, maxSec) {
     if (!hd) return { videoBitsPerSecond: 250000, audioBitsPerSecond: 16000 };
     if (hd === true) return { videoBitsPerSecond: 2500000, audioBitsPerSecond: 64000 };   // выбор пользователя «HD»
+    if (hd === 'story') {                                                                  // история: до 10 МБ, лучшее качество в этих пределах
+      const sec = Math.max(5, maxSec || 20), audio = 96000;
+      const total = (10 * 1024 * 1024 * 8 * 0.86) / sec;
+      return { videoBitsPerSecond: Math.round(Math.min(8000000, Math.max(1500000, total - audio))), audioBitsPerSecond: audio };
+    }
     // 'best' (кружок): подбираем битрейт так, чтобы запись максимальной длины весила ≈ 15 МБ (с запасом на контейнер)
     const sec = Math.max(5, maxSec || 60), audio = 96000;
     const total = (15 * 1024 * 1024 * 8 * 0.86) / sec;
@@ -188,13 +194,8 @@
   function mountHdButtons() {
     // В кружке/фото из чата выбор HD убран: качество подбирается автоматически под камеру и устройство
     const oldHd = $('mx-cam-hd'); if (oldHd) oldHd.remove();
-    const sc = $('sc-preview');
-    if (sc && !$('sc-hd')) {
-      const b = document.createElement('button');
-      b.id = 'sc-hd'; b.type = 'button'; b.className = 'mx-hd-btn sc'; b.dataset.hdToggle = '1'; b.textContent = 'HD'; b.title = 'HD';
-      b.onclick = () => { mxSetHdPref(!mxHdPref()); toast(mxHdPref() ? 'HD: высокое качество, до 2 МБ' : 'Обычное качество: до 200 КБ'); };
-      sc.appendChild(b);
-    }
+    // В историях выбора HD нет: качество всегда высокое (до 10 МБ) — старую кнопку убираем
+    const oldSc = $('sc-hd'); if (oldSc) oldSc.remove();
     syncHdButtons();
   }
   // Предпросмотр фото из галереи уже имеет свою кнопку HD — синхронизируем её с общим выбором

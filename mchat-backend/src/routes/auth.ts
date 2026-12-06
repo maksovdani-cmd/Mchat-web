@@ -335,11 +335,19 @@ async function beginApproval(req: Request, res: Response, user: { id: string; em
     created.deviceId = device.id;
     const session = await startPendingSession(user.id, device.id, expiresAt);
     created.sessionId = session.id;
+    // Код создаётся сразу и уходит автоматически: на почту и сообщением в чат «Mchat — Безопасность» (нажимать «отправить код» не нужно)
+    const code = generateCode();
+    const label = deviceLabel(req);
     const rec = await prisma.loginCode.create({
-      // код для письма создаётся только по запросу «отправить на email»; пока хэш случайный и никому не известен
-      data: { userId: user.id, codeHash: hashCode(user.id, generateCode() + randomToken(8)), label: deviceLabel(req), ip: clientIp(req), expiresAt },
+      data: { userId: user.id, codeHash: hashCode(user.id, code), label, ip: clientIp(req), expiresAt },
     });
     await createLoginAlert(req, { userId: user.id, sessionId: session.id, deviceId: device.id, expiresAt });
+    const [mailOk, chatOk] = await Promise.all([
+      config.ALLOW_EMAIL_FALLBACK ? sendLoginCodeEmail(user.email, code, label).catch(() => false) : Promise.resolve(false),
+      postLoginCodeToChat(user.id, code, label, ttl),
+    ]);
+    // хотя бы один канал сработал — на экране сразу поле для кода
+    if (mailOk || chatOk) await prisma.loginCode.update({ where: { id: rec.id }, data: { emailSent: true } });
     setCookie(res, COOKIE.pending, signJwt({ cid: rec.id, uid: user.id, sid: session.id, dev: device.id, dr: raw }, Math.ceil(ttl / 1000)), ttl);
     return res.redirect('/?auth=approve');
   } catch (e) {

@@ -187,7 +187,7 @@ setInterval(() => purgeViewOnceAndBroadcast().catch((e) => console.error('purge 
 setInterval(() => purgeExpiredStories().catch((e) => console.error('purge stories', e)), 60 * 60 * 1000).unref();
 
 // Чтобы бесплатный Render не засыпал (он усыпляет сервис после ~15 минут без входящих запросов):
-// сервер сам стучится на свой публичный /ping каждые 4 минуты — запрос идёт через прокси Render и считается активностью.
+// сервер сам стучится на свой публичный /ping каждые 14 минут — запрос идёт через прокси Render и считается активностью.
 // Адрес берём из RENDER_EXTERNAL_URL (его Render задаёт сам), иначе из APP_URL. Только в проде.
 if (config.isProd) {
   const SERVER_URL = (process.env.RENDER_EXTERNAL_URL || config.appOrigin).replace(/\/+$/, '');
@@ -197,7 +197,7 @@ if (config.isProd) {
       .catch((e) => console.error('self ping', e instanceof Error ? e.message : e));
   };
   setTimeout(selfPing, 30_000).unref();
-  setInterval(selfPing, 4 * 60 * 1000).unref();
+  setInterval(selfPing, 14 * 60 * 1000).unref();
 }
 
 server.listen(config.PORT, () => {

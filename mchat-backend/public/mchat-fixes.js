@@ -682,27 +682,38 @@
   window.mxShowGeneralCelebration = function () {
     if (celebrating || $('mx-general-celebration')) return;
     celebrating = true;
-    const host = $('app') || document.querySelector('.phone') || document.body;
+    const host = document.body;   // на весь экран на любом устройстве (в том числе на компьютере), а не внутри «телефона»
     const el = document.createElement('div');
     el.id = 'mx-general-celebration';
     el.innerHTML = `<canvas></canvas>
-      <div class="gc-card" role="dialog" aria-modal="true">
-        <span class="gc-star"><svg viewBox="0 0 24 24"><path d="${STAR}" fill="url(#gsGrad)"/></svg></span>
-        <div class="gc-title">🌌 ПОЗДРАВЛЯЕМ! ТЕБЕ ПРИСВОЕН ТИТУЛ «ГЕНЕРАЛ Mchat»!</div>
-        <p class="gc-p">Твои усилия, активность и вклад в развитие сообщества не остались незамеченными.</p>
-        <p class="gc-p">За верность, инициативу и службу Mchat тебе присвоен особый титул — Генерал Mchat.</p>
-        <p class="gc-p">Этот титул — знак признания твоих заслуг и доверия со стороны создателя Mchat.</p>
-        <p class="gc-p">Носи его с честью. Твоё имя теперь часть истории Mchat. 🫡</p>
-        <p class="gc-p">Спасибо, что помогаешь Mchat развиваться! 💜</p>
-        <button class="gc-btn" type="button">Принять с честью</button>
+      <div class="gc-card" role="dialog" aria-modal="true" aria-label="Титул Генерал Mchat">
+        <button class="gc-x" type="button" aria-label="Закрыть">×</button>
+        <div class="gc-body">
+          <span class="gc-star"><svg viewBox="0 0 24 24"><path d="${STAR}" fill="url(#gsGrad)"/></svg></span>
+          <div class="gc-kicker">Поздравляем!</div>
+          <div class="gc-title">Тебе присвоен титул <b>«Генерал Mchat»</b></div>
+          <div class="gc-line"></div>
+          <p class="gc-p">Твои усилия, активность и вклад в развитие сообщества не остались незамеченными.</p>
+          <p class="gc-p">За верность, инициативу и службу Mchat тебе присвоен особый титул — Генерал Mchat.</p>
+          <p class="gc-p">Этот титул — знак признания твоих заслуг и доверия со стороны создателя Mchat.</p>
+          <p class="gc-p">Носи его с честью. Твоё имя теперь часть истории Mchat. 🫡</p>
+          <p class="gc-p">Спасибо, что помогаешь Mchat развиваться! 💜</p>
+        </div>
+        <div class="gc-foot"><button class="gc-btn" type="button">Принять с честью</button></div>
       </div>`;
     host.appendChild(el);
     const stop = startFx(el.querySelector('canvas'));
-    el.querySelector('.gc-btn').onclick = async () => {
+    const close = async () => {
+      if (!celebrating) return;
       stop(); el.remove(); celebrating = false;
+      document.removeEventListener('keydown', onKey);
       if (typeof currentUser !== 'undefined' && currentUser) currentUser.generalPending = false;
       try { await MchatAPI.generalSeen(); } catch (e) { /* покажем ещё раз при следующем входе */ }
     };
+    const onKey = (e) => { if (e.key === 'Escape') close(); };
+    el.querySelector('.gc-btn').onclick = close;
+    el.querySelector('.gc-x').onclick = close;
+    document.addEventListener('keydown', onKey);
   };
 
   /** Конфетти и салюты на canvas. Пока открыт экран — частицы рождаются и падают; на слабых устройствах их меньше. */
