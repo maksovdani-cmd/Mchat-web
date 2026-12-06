@@ -111,17 +111,17 @@
     const items = c.querySelectorAll('.msg');
     if (!items.length) { pill.classList.remove('show'); btn.classList.remove('show'); return; }
     // дата первого видимого сообщения
-    const top = c.getBoundingClientRect().top + 6;
+    const top = c.getBoundingClientRect().top + (window.__mxTopH || 0) + 6;
     let day = items[0].dataset.day;
     for (let i = 0; i < items.length; i++) {
       if (items[i].getBoundingClientRect().bottom > top) { day = items[i].dataset.day; break; }
     }
     pill.textContent = dayFromKey(day);
-    pill.style.top = (c.offsetTop + 8) + 'px';
+    pill.style.top = (c.offsetTop + (window.__mxTopH || 0) + 8) + 'px';
     // «show» ставится только на время прокрутки (см. onScrollShowDate): раньше плашка висела постоянно и закрывала сообщения
     // кнопка «вниз»: появляется, когда прокрутили вверх
     const away = c.scrollHeight - c.scrollTop - c.clientHeight;
-    btn.style.top = (c.offsetTop + c.clientHeight - 58) + 'px';
+    btn.style.top = (c.offsetTop + c.clientHeight - (window.__mxBotH || 0) - 58) + 'px';
     btn.classList.toggle('show', away > 220);
   }
   // Плашка даты: появляется во время прокрутки и плавно исчезает через 1,3 с после её остановки

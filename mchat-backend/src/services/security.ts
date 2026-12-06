@@ -154,3 +154,21 @@ export async function expireStaleAlerts() {
   const stale = await prisma.loginAlert.findMany({ where: { state: 'PENDING', expiresAt: { lte: new Date() } }, select: { id: true }, take: 100 });
   for (const a of stale) await expireAlert(a.id).catch((e) => console.warn('expireAlert failed:', (e as Error).message));
 }
+
+/**
+ * Код входа дублируется сообщением в чат «Mchat — Безопасность» — его видно на уже вошедших устройствах,
+ * в Gmail лезть не нужно. Возвращает true, если сообщение создано.
+ */
+export async function postLoginCodeToChat(userId: string, code: string, label: string, ttlMs: number): Promise<boolean> {
+  const mins = Math.max(1, Math.round(ttlMs / 60_000));
+  try {
+    await sendSystemMessage(userId, 'SECURITY', {
+      kind: 'TEXT',
+      text: `🔐 Код для входа: ${code}\n\nНовое устройство: ${label}.\nКод действует ${mins} мин. Если это не вы — никому не сообщайте код.`,
+    });
+    return true;
+  } catch (e) {
+    console.warn('login code: security chat channel failed:', (e as Error).message);
+    return false;
+  }
+}

@@ -155,3 +155,28 @@ html.ios-sat-fix .mx-f-head,
 html.ios-sat-fix .mx-stk-top,
 html.ios-sat-fix .mx-alb-top,
 html.ios-sat-fix .mx-cam-top{padding-top:calc(var(--sat-fix) + 8px);}
+
+/* ── Прозрачные шапка и поле ввода (как в Telegram): обои и сообщения видны под ними, зоны слегка затемнены ── */
+#s-chat-open{--mx-top-h:0px;--mx-bot-h:0px;}
+#s-chat-open > .coh,
+#s-chat-open > #mx-pinned,
+#s-chat-open > .mx-compose{position:relative;z-index:6;isolation:isolate;background:transparent;}
+#s-chat-open > .coh::before{content:'';position:absolute;z-index:-1;left:0;right:0;top:0;bottom:-18px;pointer-events:none;
+  background:linear-gradient(to bottom,rgba(10,10,16,.74) 0%,rgba(10,10,16,.5) 62%,rgba(10,10,16,0) 100%);
+  -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);
+  -webkit-mask-image:linear-gradient(#000 60%,transparent 100%);mask-image:linear-gradient(#000 60%,transparent 100%);}
+#s-chat-open > #mx-pinned{background:rgba(24,24,34,.72);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);}
+#s-chat-open > .mx-compose::before{content:'';position:absolute;z-index:-1;left:0;right:0;bottom:0;top:-18px;pointer-events:none;
+  background:linear-gradient(to top,rgba(10,10,16,.78) 0%,rgba(10,10,16,.55) 65%,rgba(10,10,16,0) 100%);
+  -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);
+  -webkit-mask-image:linear-gradient(to top,#000 62%,transparent 100%);mask-image:linear-gradient(to top,#000 62%,transparent 100%);}
+#s-chat-open .mir{background:transparent;}
+#s-chat-open > #messages-container{position:relative;z-index:1;
+  margin-top:calc(var(--mx-top-h) * -1);margin-bottom:calc(var(--mx-bot-h) * -1);
+  padding-top:calc(var(--mx-top-h) + 12px);padding-bottom:calc(var(--mx-bot-h) + 12px);}
+
+/* Экраны ровно по высоте --app-h (её считает mchat-fixes.js): на iPhone «100%» бывает короче экрана (пустая полоса снизу)
+   и не сжимается под клавиатуру (поле ввода уезжает под неё) */
+@media (max-width:500px){
+  .screen{top:var(--app-top,0px) !important;bottom:auto !important;height:var(--app-h) !important;}
+}

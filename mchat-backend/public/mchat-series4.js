@@ -244,6 +244,27 @@
     window.addEventListener('orientationchange', () => setTimeout(check, 200));
   })();
 
+  /* ═════════ Прозрачные шапка и поле ввода (как в Telegram) ═════════
+     Лента сообщений и обои заходят под шапку и поле ввода; их высоту меряем здесь и отдаём в CSS (--mx-top-h / --mx-bot-h). */
+  (function glassZones() {
+    const chat = $('s-chat-open'), c = $('messages-container');
+    if (!chat || !c) return;
+    const coh = chat.querySelector(':scope > .coh'), pin = $('mx-pinned'), comp = chat.querySelector(':scope > .mx-compose');
+    function measure() {
+      const top = (coh ? coh.offsetHeight : 0) + ((pin && pin.offsetParent !== null) ? pin.offsetHeight : 0);
+      const bot = comp ? comp.offsetHeight : 0;
+      if (top === window.__mxTopH && bot === window.__mxBotH) return;
+      const wasBottom = c.scrollHeight - c.scrollTop - c.clientHeight < 90;
+      window.__mxTopH = top; window.__mxBotH = bot;
+      chat.style.setProperty('--mx-top-h', top + 'px');
+      chat.style.setProperty('--mx-bot-h', bot + 'px');
+      if (wasBottom) requestAnimationFrame(() => { c.scrollTop = c.scrollHeight; });   // ответ/вложение раздвинули поле ввода — остаёмся внизу
+    }
+    if (window.ResizeObserver) { const ro = new ResizeObserver(measure); [coh, pin, comp].forEach((e) => e && ro.observe(e)); }
+    window.addEventListener('resize', measure);
+    measure();
+  })();
+
   /* ═════════ 1. Реакции с мини-аватарками ═════════ */
   const GRADS = ['#6c6cf5,#9b5cf6', '#f59e0b,#ef4444', '#10b981,#06b6d4', '#ec4899,#8b5cf6', '#3b82f6,#06b6d4', '#f97316,#eab308'];
   const grad = (id) => 'linear-gradient(135deg,' + GRADS[hash(id || '?') % GRADS.length] + ')';

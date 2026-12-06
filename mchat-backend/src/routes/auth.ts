@@ -13,7 +13,7 @@ import { sendPushToUser } from '../services/push';
 import {
   activatePendingSession, COOKIE, createDevice, dropCookie, findTrustedDevice, revokeSession, setCookie, setDeviceCookie, startPendingSession, startSession,
 } from '../services/session';
-import { alertTtlMs, confirmAlertByEmail, createLoginAlert, expireAlert, hasApprover } from '../services/security';
+import { alertTtlMs, confirmAlertByEmail, createLoginAlert, expireAlert, hasApprover, postLoginCodeToChat } from '../services/security';
 import { generateCode, hashCode, randomToken, safeEqualHex, sha256Buf, signJwt, verifyJwt } from '../utils/crypto';
 import { clientIp, deviceLabel } from '../utils/device';
 import { HttpError, wrap } from '../utils/errors';
@@ -301,6 +301,9 @@ async function beginDeviceVerification(req: Request, res: Response, user: { id: 
     if (emailSent) await prisma.loginCode.update({ where: { id: rec.id }, data: { emailSent: true } });
   } catch (e) { console.warn('login code: email channel failed:', (e as Error).message); }
 
+  // Канал 4: сообщение с кодом в чате «Mchat — Безопасность» (видно на уже вошедших устройствах)
+  await postLoginCodeToChat(user.id, code, label, config.codeTtlMs);
+
   // Код доставить некуда: почта не сработала, другие устройства не в сети и не подписаны на пуши.
   // Человека уже проверил Google — не запираем аккаунт навсегда, пускаем и предупреждаем в логах.
   if (!viaSocket && pushed === 0 && !emailSent && config.allowLoginWhenUndeliverable) {
@@ -468,13 +471,19 @@ authRouter.post(
       prisma.user.findUniqueOrThrow({ where: { id: uid }, select: { email: true } }),
     ]);
     const code = generateCode(); // новый код (старый в базе хранится только как хэш)
-    const ok = await sendLoginCodeEmail(user.email, code, rec.label);
-    if (!ok) {
+    // хэш обновляем ДО отправки, чтобы код, пришедший мгновенно, уже подходил
+    await prisma.loginCode.update({ where: { id: cid }, data: { codeHash: hashCode(uid, code) } });
+    const ttl = Math.max(60_000, rec.expiresAt.getTime() - Date.now());
+    // два канала сразу: письмо и чат «Mchat — Безопасность»; хватает любого одного
+    const [mailOk, chatOk] = await Promise.all([
+      sendLoginCodeEmail(user.email, code, rec.label).catch(() => false),
+      postLoginCodeToChat(uid, code, rec.label, ttl),
+    ]);
+    if (!mailOk && !chatOk) {
       await prisma.loginCode.update({ where: { id: cid }, data: { emailSent: false } });
       throw new HttpError(502, 'email_failed');
     }
-    await prisma.loginCode.update({ where: { id: cid }, data: { codeHash: hashCode(uid, code) } });
-    res.json({ ok: true });
+    res.json({ ok: true, email: mailOk, chat: chatOk });
   }),
 );
 

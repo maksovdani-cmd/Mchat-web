@@ -15,19 +15,37 @@
   const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
   /* ═════════════ 1. Вьюпорт ═════════════ */
+  const IOS_ACC = 60;   // высота плавающей панели над клавиатурой iOS («⌃ ⌄ ✓»), она закрывает поле ввода
   function setViewport() {
     const vv = window.visualViewport;
-    const h = Math.round(vv ? vv.height : window.innerHeight);
+    const ih = window.innerHeight;
+    let h = Math.round(vv ? vv.height : ih);
+    if (isIOS) {
+      const standalone = navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+      let base = Math.max(h, ih);
+      // iPhone в режиме приложения: высота окна бывает на высоту статус-бара меньше экрана → снизу пустая полоса, интерфейс «приподнят»
+      if (standalone && ih > window.innerWidth) base = Math.max(base, Math.max(screen.width, screen.height));
+      const ae = document.activeElement;
+      const typing = !!ae && (ae.tagName === 'TEXTAREA' || ae.isContentEditable ||
+        (ae.tagName === 'INPUT' && !/^(checkbox|radio|button|submit|file|range|color|image|reset)$/.test(ae.type)));
+      const kbOpen = typing && h < base - 120;
+      if (kbOpen) { if (/iPhone|iPod/.test(navigator.userAgent)) h = Math.max(220, h - IOS_ACC); }
+      else h = base;
+    }
     document.documentElement.style.setProperty('--app-h', h + 'px');
+    // iOS при открытой клавиатуре сдвигает видимую область вниз — экраны (position:fixed) двигаем вместе с ней
+    document.documentElement.style.setProperty('--app-top', (isIOS && vv && vv.offsetTop > 0 ? Math.round(vv.offsetTop) : 0) + 'px');
     // iOS после закрытия клавиатуры может оставить страницу «сдвинутой» — возвращаем на место
     if (window.scrollY || document.documentElement.scrollTop) window.scrollTo(0, 0);
   }
   setViewport();
   window.addEventListener('resize', setViewport, { passive: true });
   window.addEventListener('orientationchange', () => setTimeout(setViewport, 250), { passive: true });
+  document.addEventListener('focusin', () => { setTimeout(setViewport, 60); setTimeout(setViewport, 350); }, { passive: true });
+  document.addEventListener('focusout', () => { setTimeout(setViewport, 120); setTimeout(setViewport, 500); }, { passive: true });
   if (window.visualViewport) {
     visualViewport.addEventListener('resize', setViewport, { passive: true });
-    visualViewport.addEventListener('scroll', () => { if (visualViewport.offsetTop) window.scrollTo(0, 0); }, { passive: true });
+    visualViewport.addEventListener('scroll', () => { if (visualViewport.offsetTop) window.scrollTo(0, 0); setViewport(); }, { passive: true });
   }
 
   /* ═════════════ 2. Камера (MxCamera) ═════════════ */
