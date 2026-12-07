@@ -4846,7 +4846,9 @@ async function mxCallConnect(call, r) {
     if (mxCall !== call) return;
     if (reason === 'KICKOUT' || reason === 'LOGIN_FAILED' || reason === 'RECONNECT_FAILED') {
       console.error('[call] roomStateChanged:', reason, errorCode);
-      mxCallCleanup('Связь прервалась');
+      // 1002099 — ZEGOCLOUD не принял токен: пара AppID/ServerSecret на сервере неверная
+      if (reason === 'LOGIN_FAILED' && Number(errorCode) === 1002099) mxCallCleanup('Звонок не подключился: ZEGOCLOUD не принял ключ (проверьте ZEGO_APP_ID и ZEGO_SERVER_SECRET на сервере)');
+      else mxCallCleanup(reason === 'LOGIN_FAILED' ? 'Не удалось войти в звонок (код ' + errorCode + ')' : 'Связь прервалась');
     }
   });
 

@@ -187,18 +187,33 @@ setInterval(() => purgeViewOnceAndBroadcast().catch((e) => console.error('purge 
 setInterval(() => purgeExpiredStories().catch((e) => console.error('purge stories', e)), 60 * 60 * 1000).unref();
 
 // Чтобы бесплатный Render не засыпал (он усыпляет сервис после ~15 минут без входящих запросов):
-// сервер сам стучится на свой публичный /ping каждые 14 минут — запрос идёт через прокси Render и считается активностью.
+// сервер сам стучится на свой публичный /ping — запрос идёт через прокси Render и считается активностью.
+// Интервал по умолчанию 10 минут (запас 5 минут до сна); можно поменять переменной KEEPALIVE_MINUTES (1–14).
 // Адрес берём из RENDER_EXTERNAL_URL (его Render задаёт сам), иначе из APP_URL. Только в проде.
 if (config.isProd) {
   const SERVER_URL = (process.env.RENDER_EXTERNAL_URL || config.appOrigin).replace(/\/+$/, '');
-  const selfPing = () => {
+  const everyMin = Math.min(14, Math.max(1, Number(process.env.KEEPALIVE_MINUTES) || 10));
+  const selfPing = (attempt = 1) => {
+    const t0 = Date.now();
+    const retry = () => { if (attempt < 3) setTimeout(() => selfPing(attempt + 1), 20_000).unref(); };
     fetch(`${SERVER_URL}/ping`, { signal: AbortSignal.timeout(15_000), headers: { 'user-agent': 'mchat-keepalive' } })
-      .then((r) => { if (!r.ok) console.error('self ping: HTTP', r.status); })
-      .catch((e) => console.error('self ping', e instanceof Error ? e.message : e));
+      .then((r) => {
+        console.log(`🏓 пинг ${r.status} за ${Date.now() - t0} мс (${SERVER_URL}/ping)`);
+        if (!r.ok) retry();
+      })
+      .catch((e) => { console.error('🏓 пинг не прошёл:', e instanceof Error ? e.message : e, '→', SERVER_URL); retry(); });
   };
-  setTimeout(selfPing, 30_000).unref();
-  setInterval(selfPing, 14 * 60 * 1000).unref();
+  console.log(`🏓 самопинг включён: каждые ${everyMin} мин → ${SERVER_URL}/ping`);
+  setTimeout(() => selfPing(), 30_000).unref();
+  setInterval(() => selfPing(), everyMin * 60 * 1000).unref();
+} else {
+  console.log('🏓 самопинг выключен: NODE_ENV не production');
 }
+
+// Звонки: показываем в логах, настроены ли ключи ZEGOCLOUD (сами ключи не печатаем)
+console.log(config.ZEGO_APP_ID && config.ZEGO_SERVER_SECRET
+  ? `📞 звонки ZEGO включены: AppID ${config.ZEGO_APP_ID}, ServerSecret ${config.ZEGO_SERVER_SECRET.length} символов`
+  : '📞 звонки выключены: нет ZEGO_APP_ID или ZEGO_SERVER_SECRET');
 
 server.listen(config.PORT, () => {
   console.log(`✅ Mchat запущен: ${config.appOrigin}  (порт ${config.PORT}, ${config.NODE_ENV})`);
