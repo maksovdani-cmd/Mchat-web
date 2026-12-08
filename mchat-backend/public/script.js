@@ -4847,7 +4847,14 @@ async function mxCallConnect(call, r) {
     if (reason === 'KICKOUT' || reason === 'LOGIN_FAILED' || reason === 'RECONNECT_FAILED') {
       console.error('[call] roomStateChanged:', reason, errorCode);
       // 1002099 — ZEGOCLOUD не принял токен: пара AppID/ServerSecret на сервере неверная
-      if (reason === 'LOGIN_FAILED' && Number(errorCode) === 1002099) mxCallCleanup('Звонок не подключился: ZEGOCLOUD не принял ключ (проверьте ZEGO_APP_ID и ZEGO_SERVER_SECRET на сервере)');
+      if (reason === 'LOGIN_FAILED' && Number(errorCode) === 1002099) {
+        mxCallCleanup('Звонок не подключился (ZEGO, код 1002099). Проверяю ключи на сервере…');
+        // сервер сам спрашивает у ZEGO, подходят ли ключи, и мы показываем ответ прямо на экране
+        fetch('/api/calls/check', { credentials: 'include' }).then(r => r.json()).then(j => {
+          const msg = String((j && j.message) || '').replace(/^📞\s*/, '');
+          if (msg) { showToast(msg); try { alert(msg); } catch (e) { /* noop */ } }
+        }).catch(() => {});
+      }
       else mxCallCleanup(reason === 'LOGIN_FAILED' ? 'Не удалось войти в звонок (код ' + errorCode + ')' : 'Связь прервалась');
     }
   });
