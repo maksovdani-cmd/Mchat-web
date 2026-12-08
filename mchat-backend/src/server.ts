@@ -7,6 +7,7 @@ import { ZodError } from 'zod';
 import { config } from './config';
 import { prisma } from './db';
 import { checkMediaIntegrity } from './services/media';
+import { verifyZegoKeys } from './services/calls';
 import { sanitizeStoredNames } from './utils/validate';
 import { apiLimiter, noStore, originGuard } from './middleware/security';
 import { initSocket } from './realtime/socket';
@@ -214,6 +215,7 @@ if (config.isProd) {
 console.log(config.ZEGO_APP_ID && config.ZEGO_SERVER_SECRET
   ? `📞 звонки ZEGO включены: AppID ${config.ZEGO_APP_ID}, ServerSecret ${config.ZEGO_SERVER_SECRET.length} символов`
   : '📞 звонки выключены: нет ZEGO_APP_ID или ZEGO_SERVER_SECRET');
+setTimeout(() => { verifyZegoKeys().then((m) => console.log(m)).catch(() => {}); }, 5_000).unref();
 
 server.listen(config.PORT, () => {
   console.log(`✅ Mchat запущен: ${config.appOrigin}  (порт ${config.PORT}, ${config.NODE_ENV})`);

@@ -332,3 +332,23 @@ export async function listCallHistory(userId: string, limit = 100): Promise<Call
     };
   });
 }
+/**
+ * Проверка пары AppID/ServerSecret прямо у ZEGO (серверный API с подписью md5). Результат — строка для логов.
+ * Помогает отличить «ключи неверные» от «ключи верные, но вход в комнату отклонён из-за настроек проекта».
+ */
+export async function verifyZegoKeys(): Promise<string> {
+  if (!callsEnabled()) return '📞 звонки выключены: нет ZEGO_APP_ID или ZEGO_SERVER_SECRET';
+  const appId = config.ZEGO_APP_ID!;
+  const nonce = crypto.randomBytes(8).toString('hex');
+  const ts = Math.floor(Date.now() / 1000);
+  const sig = crypto.createHash('md5').update(`${appId}${nonce}${config.ZEGO_SERVER_SECRET}${ts}`).digest('hex');
+  const url = `https://rtc-api.zego.im/?Action=DescribeUserNum&RoomId[]=mchat-check&AppId=${appId}&SignatureNonce=${nonce}&Timestamp=${ts}&Signature=${sig}&SignatureVersion=2.0&IsTest=false`;
+  try {
+    const r = await fetch(url, { signal: AbortSignal.timeout(10_000) });
+    const j = (await r.json()) as { Code?: number; Message?: string };
+    if (j.Code === 0) return `📞 ZEGO: ключи верны (AppID ${appId} и ServerSecret подходят друг другу). Если вход в комнату всё равно падает — проверьте в консоли ZEGO, что у проекта включена услуга аудио/видеозвонков`;
+    return `📞 ZEGO: ключи НЕ приняты — Code ${j.Code}, «${j.Message}». Скопируйте AppID и ServerSecret заново из console.zegocloud.com (проект → Basic Configurations) в ZEGO_APP_ID и ZEGO_SERVER_SECRET`;
+  } catch (e) {
+    return '📞 ZEGO: не удалось проверить ключи (' + (e instanceof Error ? e.message : String(e)) + ')';
+  }
+}
