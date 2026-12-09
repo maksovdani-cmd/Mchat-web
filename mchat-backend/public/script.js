@@ -4667,16 +4667,33 @@ let mxRingCtl = null;
 // Клиент ZEGOCLOUD Express (web): собран в один файл /vendor/zego.js (см. README → «Звонки»).
 const MX_ZEGO_VERSION = '3.12.0';
 
+let mxZegoPromise = null;
 function mxLoadZego() {
   if (window.ZegoExpressEngine) return Promise.resolve(window.ZegoExpressEngine);
-  return new Promise((resolve, reject) => {
+  if (mxZegoPromise) return mxZegoPromise;   // уже грузится (предзагрузка) — ждём тот же файл, а не качаем второй раз
+  mxZegoPromise = new Promise((resolve, reject) => {
     const sc = document.createElement('script');
+    sc.async = true;
     sc.src = '/vendor/zego.js?v=' + MX_ZEGO_VERSION;
-    sc.onload = () => window.ZegoExpressEngine ? resolve(window.ZegoExpressEngine) : reject(new Error('zego_missing'));
-    sc.onerror = () => reject(new Error('zego_load_failed'));
+    sc.onload = () => { if (window.ZegoExpressEngine) resolve(window.ZegoExpressEngine); else { mxZegoPromise = null; reject(new Error('zego_missing')); } };
+    sc.onerror = () => { mxZegoPromise = null; try { sc.remove(); } catch (e) {} reject(new Error('zego_load_failed')); };
     document.head.appendChild(sc);
   });
+  return mxZegoPromise;
 }
+/** Скачиваем SDK звонков заранее (≈2 МБ), чтобы после «Принять» не ждать загрузку. */
+function mxPreloadZego() { try { mxLoadZego().catch(() => {}); } catch (e) { /* noop */ } }
+(function mxPreloadWatcher() {
+  let n = 0;
+  const iv = setInterval(() => {
+    if (window.ZegoExpressEngine || ++n > 90) { clearInterval(iv); return; }
+    if (typeof currentUser !== 'undefined' && currentUser && document.visibilityState === 'visible') {
+      clearInterval(iv);
+      const go = () => mxPreloadZego();
+      if (window.requestIdleCallback) requestIdleCallback(go, { timeout: 6000 }); else setTimeout(go, 1500);
+    }
+  }, 2000);
+})();
 
 function mxRingStart() {
   mxRingStop();
@@ -4859,11 +4876,39 @@ async function mxCallConnect(call, r) {
     }
   });
 
+  // Микрофон и камеру готовим ПАРАЛЛЕЛЬНО со входом в комнату (раньше они ждали окончания loginRoom — разговор начинался позже).
+  const dropLocal = (l) => {
+    if (!l) return;
+    try { l.getTracks().forEach((t) => { try { t.stop(); } catch (e) {} }); } catch (e) {}
+    try { zg.destroyStream(l); } catch (e) {}
+  };
+  const createLocal = async () => {
+    // Раньше при любой неудаче с КАМЕРОЙ (нет камеры, занята, запрещена) не включался и микрофон — звонок шёл «без звука».
+    // Теперь последний запасной вариант — только микрофон.
+    const attempts = [
+      () => (window.mxCallStreamOptions ? window.mxCallStreamOptions(call) : { camera: { audio: true, video: true } }),
+      () => ({ camera: { audio: true, video: true } }),
+      () => ({ camera: { audio: true, video: false } }),
+    ];
+    call._mediaErr = null; call.audioOnlyFallback = false;
+    for (let i = 0; i < attempts.length; i++) {
+      if (mxCall !== call) return null;
+      try {
+        const st = await zg.createStream(attempts[i]());
+        if (i === 2) call.audioOnlyFallback = true;
+        return st;
+      } catch (e) { call._mediaErr = e; console.warn('[call] createStream, попытка', i + 1, 'не удалась:', e); }
+    }
+    return null;
+  };
+  const mediaP = createLocal().catch(() => null);
+
   console.info('[call] connecting to room', r.roomId);
   try { await zg.loginRoom(r.roomId, r.token, { userID: r.userId, userName: r.userName }, { userUpdate: true }); }
-  catch (e) { console.error('[call] loginRoom failed:', e); throw e; }
+  catch (e) { console.error('[call] loginRoom failed:', e); mediaP.then(dropLocal); throw e; }
   console.info('[call] logged in to room', r.roomId, 'as', r.userId);
-  if (mxCall !== call) {   // пока подключались, звонок закрыли (таймаут/«Завершить»): не оживляем его, освобождаем движок
+  if (mxCall !== call) {   // пока подключались, звонок закрыли (таймаут/«Завершить»): не оживляем его, освобождаем движок и микрофон
+    mediaP.then(dropLocal);
     try { zg.logoutRoom(r.roomId); } catch (e) {}
     try { zg.destroyEngine(); } catch (e) {}
     return;
@@ -4873,13 +4918,16 @@ async function mxCallConnect(call, r) {
 
   // свои микрофон и камера: если не получилось — звонок продолжается без них
   try {
-    // Параметры под устройство и тип звонка (разрешение/fps/битрейт, шумо- и эхоподавление). Не получилось — обычные настройки.
-    let local;
-    try { local = await zg.createStream(window.mxCallStreamOptions ? window.mxCallStreamOptions(call) : { camera: { audio: true, video: true } }); }
-    catch (e0) { console.warn('[call] createStream (optimized) failed, retry default', e0); local = await zg.createStream({ camera: { audio: true, video: true } }); }
-    if (mxCall !== call) { zg.destroyStream(local); return; }
+    let local = await mediaP;
+    if (!local && mxCall === call) local = await createLocal().catch(() => null);   // вторая попытка уже после входа в комнату
+    if (mxCall !== call) { dropLocal(local); return; }
+    if (!local) throw call._mediaErr || new Error('no_media');
     call.localStream = local;
-    if (!call.video) { await zg.enableVideoCaptureDevice(local, false); call.camOn = false; }
+    if (!call.video || call.audioOnlyFallback) {
+      try { await zg.enableVideoCaptureDevice(local, false); } catch (e) { /* в аудио-потоке нет видеодорожки */ }
+      call.camOn = false;
+    }
+    if (call.video && call.audioOnlyFallback) showToast('Камера недоступна — звонок идёт только со звуком');
     let pub;
     try { pub = zg.startPublishingStream(r.roomId + '_' + r.userId, local, window.mxCallPublishOptions ? window.mxCallPublishOptions() : undefined); }
     catch (e1) { console.warn('[call] publish options rejected, retry default', e1); pub = zg.startPublishingStream(r.roomId + '_' + r.userId, local); }
@@ -4939,7 +4987,7 @@ async function mxStartCall(withVideo) {
   let r;
   try { r = await MchatAPI.startCall(currentChatId, !!withVideo); }
   catch (e) { showToast(MchatAPI.errorText(e)); return; }
-  const call = mxCall = { id: r.callId, chatId: currentChatId, outgoing: true, video: !!withVideo, isGroup: ch.type === 'GROUP', zg: null, connected: false, startedAt: 0, timer: null };
+  const call = mxCall = { id: r.callId, chatId: currentChatId, outgoing: true, video: !!withVideo, isGroup: ch.type === 'GROUP', zg: null, connected: false, startedAt: 0, timer: null, t0: Date.now() };
   mxCallShowScreen(ch.name, person, withVideo);
   try { await mxCallConnect(call, r); }
   catch (e) { if (mxCall === call) mxCallCleanup('Не удалось подключиться к звонку' + (e && e.message ? ' (' + e.message + ')' : '')); }
@@ -4947,7 +4995,16 @@ async function mxStartCall(withVideo) {
 
 // ---------- входящий ----------
 function mxOnCallIncoming(p) {
-  if (mxCall || mxIncoming) { MchatAPI.declineCall(p.callId).catch(() => {}); return; } // уже заняты
+  mxPreloadZego();
+  // Состояние старого звонка могло «зависнуть» (не дошло событие об окончании) — тогда новый звонок раньше автоматически
+  // отклонялся, и звонящий видел «Звонок отклонён». Освобождаем то, что явно протухло: входящий звонит максимум 45 с,
+  // а подключение, которое не состоялось за 40 с, уже не состоится.
+  try {
+    if (mxIncoming && mxIncoming.callId !== p.callId && Date.now() - (mxIncoming._at || Date.now()) > 50000) mxHideIncoming();
+    if (mxCall && !mxCall.connected && Date.now() - (mxCall.t0 || Date.now()) > 40000) mxCallCleanup();
+  } catch (e) { /* noop */ }
+  if (mxCall || mxIncoming) { MchatAPI.declineCall(p.callId).catch(() => {}); return; } // правда заняты
+  p._at = Date.now();
   mxIncoming = p;
   document.getElementById('ci-avatar').innerHTML = mxCallAvatarHtml(p.from);
   document.getElementById('ci-name').textContent = p.isGroup && p.title ? p.title : (p.from.name || p.from.username);
@@ -4969,11 +5026,18 @@ async function mxCallAccept() {
   const p = mxIncoming;
   if (!p) return;
   mxHideIncoming();
+  // Экран звонка открываем СРАЗУ (раньше он появлялся только после ответа сервера), а токен и подключение идут следом
+  const call = mxCall = { id: p.callId, chatId: p.chatId, video: !!p.video, isGroup: !!p.isGroup, zg: null, connected: false, startedAt: 0, timer: null, t0: Date.now() };
+  mxCallShowScreen(p.isGroup && p.title ? p.title : (p.from.name || p.from.username), p.from, !!p.video);
   let r;
   try { r = await MchatAPI.acceptCall(p.callId); }
-  catch (e) { showToast(MchatAPI.errorText(e)); return; }
-  const call = mxCall = { id: p.callId, chatId: r.chatId, video: !!r.video, isGroup: !!r.isGroup, zg: null, connected: false, startedAt: 0, timer: null };
-  mxCallShowScreen(p.isGroup && p.title ? p.title : (p.from.name || p.from.username), p.from, r.video);
+  catch (e) {
+    call.leftSent = call._leftSent = true;   // звонок нам не принадлежит или уже окончен — «leave» слать не нужно
+    if (mxCall === call) mxCallCleanup(MchatAPI.errorText(e));
+    return;
+  }
+  if (mxCall !== call) return;               // пока ждали сервер, звонок закрыли
+  call.chatId = r.chatId; call.video = !!r.video; call.isGroup = !!r.isGroup;
   try { await mxCallConnect(call, r); }
   catch (e) { if (mxCall === call) mxCallCleanup('Не удалось подключиться к звонку' + (e && e.message ? ' (' + e.message + ')' : '')); }
 }

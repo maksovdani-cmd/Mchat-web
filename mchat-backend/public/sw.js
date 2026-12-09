@@ -3,7 +3,7 @@
  *  2) Web Push: сообщения и ВХОДЯЩИЕ ЗВОНКИ (долгая вибрация, кнопки «Ответить/Отклонить», уведомление не исчезает само). */
 'use strict';
 
-const VERSION = 'v11';
+const VERSION = 'v12';
 const STATIC_CACHE = 'mchat-static-' + VERSION;
 const RUNTIME_CACHE = 'mchat-runtime-' + VERSION;
 const MP_CACHE = 'mchat-mediapipe-1'; // wasm и модель масок — тяжёлые, меняются редко
@@ -75,6 +75,20 @@ self.addEventListener('fetch', (event) => {
         const cache = await caches.open(STATIC_CACHE);
         return (await cache.match('/')) || new Response(OFFLINE_HTML, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
       }
+    })());
+    return;
+  }
+
+  // SDK звонков ZEGO (≈2 МБ): версия указана в адресе (?v=…), поэтому берём из кэша сразу — второй и следующие звонки не ждут сеть.
+  // Заменяя /vendor/zego.js, меняй MX_ZEGO_VERSION в script.js — тогда адрес новый и кэш обновится.
+  if (url.pathname.startsWith('/vendor/')) {
+    event.respondWith((async () => {
+      const cache = await caches.open(STATIC_CACHE);
+      const hit = await cache.match(req);
+      if (hit) return hit;
+      const res = await fetch(req);
+      if (res && res.ok && res.type === 'basic') cache.put(req, res.clone()).catch(() => {});
+      return res;
     })());
     return;
   }

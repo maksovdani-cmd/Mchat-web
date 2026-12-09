@@ -10,6 +10,7 @@ import { checkMediaIntegrity } from './services/media';
 import { verifyZegoKeys } from './services/calls';
 import { sanitizeStoredNames } from './utils/validate';
 import { apiLimiter, noStore, originGuard } from './middleware/security';
+import { staticCompress } from './middleware/staticCompress';
 import { initSocket } from './realtime/socket';
 import { authRouter } from './routes/auth';
 import { chatsRouter } from './routes/chats';
@@ -138,12 +139,19 @@ app.use('/api', usersRouter); // /api/me, /api/users/*, /api/me/devices
 app.use('/api', (_req, res) => res.status(404).json({ error: 'not_found' }));
 
 // ── Фронтенд (твои HTML/CSS/JS лежат в public/) ──
+const PUBLIC_DIR = path.join(__dirname, '..', 'public');
+const NO_CACHE_FILES = /(sw\.js|index\.html|mchat-textsplit\.js|mchat-drafts\.js|manifest\.webmanifest|mchat-api\.js|mchat-ext\.js|mchat-fixes\.js|mchat-fixes\.css|mchat-features\.js|mchat-features\.css|mchat-series[0-9]\.(js|css)|Mchat-series[0-9]\.(js|css)|mchat-player\.(js|css)|mchat-system\.(js|css)|i18n\.js|masks\.js|script\.js|style\.css)$/;
+// Клиент звонков (/vendor/zego.js, ≈2 МБ): версия указана в адресе (?v=…), поэтому его можно кэшировать надолго.
+// Заменяя файл, меняй MX_ZEGO_VERSION в script.js.
+const isVendor = (abs: string) => abs.split(path.sep).includes('vendor');
+
+// Сжатие (brotli/gzip) для js/css/html/json — раньше всё отдавалось как есть, а zego.js — это 2 МБ
+app.use(staticCompress(PUBLIC_DIR, (abs) => (isVendor(abs) ? 'public, max-age=31536000, immutable' : NO_CACHE_FILES.test(abs) ? 'no-cache' : 'public, max-age=0')));
 app.use(
-  express.static(path.join(__dirname, '..', 'public'), {
+  express.static(PUBLIC_DIR, {
     setHeaders(res, filePath) {
-      if (/(sw\.js|index\.html|mchat-textsplit\.js|mchat-drafts\.js|manifest\.webmanifest|mchat-api\.js|mchat-ext\.js|mchat-fixes\.js|mchat-fixes\.css|mchat-features\.js|mchat-features\.css|mchat-series[0-9]\.(js|css)|Mchat-series[0-9]\.(js|css)|mchat-player\.(js|css)|mchat-system\.(js|css)|i18n\.js|masks\.js|script\.js|style\.css)$/.test(filePath)) {
-        res.setHeader('Cache-Control', 'no-cache');
-      }
+      if (isVendor(filePath)) res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+      else if (NO_CACHE_FILES.test(filePath)) res.setHeader('Cache-Control', 'no-cache');
       if (filePath.endsWith('sw.js')) res.setHeader('Service-Worker-Allowed', '/');
     },
   }),

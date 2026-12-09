@@ -229,8 +229,13 @@
   // таймаут подключения: зависший loginRoom/createStream не блокирует интерфейс — через 25 с звонок закрывается с понятным сообщением
   const _connect = window.mxCallConnect;
   if (typeof _connect === 'function') {
-    window.mxCallConnect = function (call) {
-      let t; const args = arguments, self = this;
+    window.mxCallConnect = async function (call) {
+      const args = arguments, self = this;
+      // SDK звонков весит ≈2 МБ: на медленной сети его загрузка может занять много секунд — это не ошибка подключения,
+      // поэтому в таймаут она не входит (иначе звонок закрывался, и собеседника «выбрасывало»). Ошибку загрузки покажет сам mxCallConnect.
+      try { if (typeof mxLoadZego === 'function') await mxLoadZego(); } catch (e) { /* noop */ }
+      if (!gv(() => mxCall === call, true)) return;   // пока качали SDK, звонок закрыли
+      let t;
       const timeout = new Promise((_, rej) => { t = setTimeout(() => rej(new Error('таймаут подключения')), 25000); });
       return Promise.race([_connect.apply(self, args), timeout]).finally(() => clearTimeout(t));
     };

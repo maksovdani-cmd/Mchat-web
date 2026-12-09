@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import { prisma } from '../db';
 import { config } from '../config';
-import { emitToUser } from '../realtime/hub';
+import { emitToUser, isConnected } from '../realtime/hub';
 import { HttpError } from '../utils/errors';
 import { assertMember, directAccess, isGroupType, listContacts } from './chat';
 import { postCallCard } from './messaging';
@@ -267,11 +267,26 @@ export async function inviteToCall(userId: string, callId: string, userIds: stri
   return { invited: targets.length };
 }
 
-/** Последнее соединение пользователя оборвалось — он выходит из всех своих звонков. */
+/**
+ * Последнее соединение пользователя оборвалось. Раньше он СРАЗУ выходил из всех звонков — а в личном звонке это конец
+ * для обоих. Сокет же на телефоне рвётся постоянно (смена Wi-Fi/мобильной сети, сворачивание, короткая потеря связи),
+ * хотя голос идёт по отдельному каналу ZEGO. Поэтому ждём DROP_GRACE_MS: вернулся — звонок продолжается.
+ * Если вкладку закрыли по-настоящему, клиент сам шлёт /leave (sendBeacon), и звонок заканчивается сразу.
+ */
+const DROP_GRACE_MS = 25_000;
+const dropTimers = new Map<string, NodeJS.Timeout>();
 export function dropUserFromCalls(userId: string) {
-  for (const c of [...calls.values()]) {
-    if (c.joined.has(userId) || c.invited.has(userId)) leaveCall(userId, c.id).catch(() => {});
-  }
+  const inCall = [...calls.values()].some((c) => c.joined.has(userId) || c.invited.has(userId));
+  if (!inCall || dropTimers.has(userId)) return;
+  const t = setTimeout(() => {
+    dropTimers.delete(userId);
+    if (isConnected(userId)) return; // успел переподключиться
+    for (const c of [...calls.values()]) {
+      if (c.joined.has(userId) || c.invited.has(userId)) leaveCall(userId, c.id).catch(() => {});
+    }
+  }, DROP_GRACE_MS);
+  t.unref?.();
+  dropTimers.set(userId, t);
 }
 
 export function callStatus() {
