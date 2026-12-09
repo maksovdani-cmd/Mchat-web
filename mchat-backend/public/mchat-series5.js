@@ -343,7 +343,7 @@
     setTimeout(() => { try { if (!(typeof mxCall !== 'undefined' && mxCall) && !(typeof mxIncoming !== 'undefined' && mxIncoming)) resetCallUi(); } catch (e) { /* noop */ } }, 350);
     return r;
   };
-  window.addEventListener('pagehide', () => { try { if (typeof mxCall !== 'undefined' && mxCall) window.mxCallCleanup('Звонок завершён'); } catch (e) { /* noop */ } });
+  window.addEventListener('pagehide', (e) => { if (e && e.persisted) return; /* только «заморозка» страницы — звонок живёт */ try { if (typeof mxCall !== 'undefined' && mxCall) window.mxCallCleanup('Звонок завершён'); } catch (e2) { /* noop */ } });
 
   // смена камеры в звонке: проверяем, что реально включилась другая камера, а интерфейс показывает именно её
   const _flip5 = window.mxCallFlipCam;

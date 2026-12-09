@@ -4667,6 +4667,19 @@ let mxRingCtl = null;
 // Клиент ZEGOCLOUD Express (web): собран в один файл /vendor/zego.js (см. README → «Звонки»).
 const MX_ZEGO_VERSION = '3.12.0';
 
+/** Не даём экрану гаснуть во время звонка: на гаснущем экране браузер усыпляет страницу, сигнальный сокет ZEGO простаивает
+ *  («the socket is idle») и связь обрывается. Wake Lock отпускается сам при сворачивании — берём заново при возврате. */
+async function mxCallWakeLock(call) {
+  try {
+    if (!navigator.wakeLock || !call || mxCall !== call || call._wake) return;
+    const lock = await navigator.wakeLock.request('screen');
+    if (mxCall !== call) { lock.release().catch(() => {}); return; }
+    call._wake = lock;
+    lock.addEventListener('release', () => { if (call._wake === lock) call._wake = null; });
+  } catch (e) { /* не поддерживается или запрещено — не страшно */ }
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && mxCall && mxCall.connected) mxCallWakeLock(mxCall); });
+
 let mxZegoPromise = null;
 function mxLoadZego() {
   if (window.ZegoExpressEngine) return Promise.resolve(window.ZegoExpressEngine);
@@ -4814,9 +4827,11 @@ function mxCallSetButtons(micOn, camOn) {
 
 /** Подключаемся к комнате ZEGOCLOUD: appId, roomId, токен и имя выдал наш сервер. */
 async function mxCallConnect(call, r) {
+  try { if (window.MxPlayer) window.MxPlayer.closeCircle(true); } catch (e) { /* noop */ }   // плавающий кружок во время звонка не нужен
   const Zego = await mxLoadZego();
   const zg = new Zego(r.appId, r.server);
   call.zg = zg;
+  try { zg.setLogConfig({ logLevel: 'warn', remoteLogLevel: 'warn' }); zg.setDebugVerbose(false); } catch (e) { /* старая версия SDK */ }
   call.roomId = r.roomId;
   call.myUserId = r.userId;
   call.remote = new Map();   // userId → {userId, name, streamId, stream, camOn}
@@ -4835,12 +4850,17 @@ async function mxCallConnect(call, r) {
           const stream = await zg.startPlayingStream(st.streamID);
           if (mxCall !== call) return;
           call.remote.set(uid, { userId: uid, name: st.user.userName, streamId: st.streamID, stream, camOn: stream.getVideoTracks().length > 0 });
+          clearTimeout(call._goneTimer);   // собеседник вернулся после короткого обрыва — звонок продолжается
         } catch (e) { console.error('[call] startPlayingStream failed:', e); }
       } else {
         try { zg.stopPlayingStream(st.streamID); } catch (e) {}
         call.remote.delete(uid);
-        // в личном звонке собеседник вышел — звонок окончен
-        if (!call.isGroup && call.startedAt && call.remote.size === 0) { mxCallCleanup('Звонок завершён'); return; }
+        // Личный звонок: потоку собеседника «пропасть» может и при кратком обрыве связи (ZEGO шлёт DELETE, через секунды — снова ADD).
+        // Раньше звонок закрывался мгновенно. Теперь ждём 15 с; если собеседник правда вышел, сервер сам пришлёт «звонок завершён».
+        if (!call.isGroup && call.startedAt && call.remote.size === 0) {
+          clearTimeout(call._goneTimer);
+          call._goneTimer = setTimeout(() => { if (mxCall === call && call.remote.size === 0) mxCallCleanup('Звонок завершён'); }, 15000);
+        }
       }
     }
     sync();
@@ -4861,6 +4881,8 @@ async function mxCallConnect(call, r) {
   zg.on('roomStateChanged', (roomID, reason, errorCode) => {
     console.info('[call] roomStateChanged', reason, errorCode);
     if (mxCall !== call) return;
+    if (reason === 'RECONNECTING') { call._reconnecting = true; showToast('Связь нестабильна — переподключаемся…'); }
+    else if (reason === 'RECONNECTED' && call._reconnecting) { call._reconnecting = false; showToast('Связь восстановлена'); }
     if (reason === 'KICKOUT' || reason === 'LOGIN_FAILED' || reason === 'RECONNECT_FAILED') {
       console.error('[call] roomStateChanged:', reason, errorCode);
       // 1002099 — ZEGOCLOUD не принял токен: пара AppID/ServerSecret на сервере неверная
@@ -4915,6 +4937,7 @@ async function mxCallConnect(call, r) {
   }
   call.connected = true;
   call.timer = setInterval(mxCallUpdateStatus, 1000);
+  mxCallWakeLock(call);
 
   // свои микрофон и камера: если не получилось — звонок продолжается без них
   try {
@@ -4958,6 +4981,9 @@ function mxCallCleanup(message) {
   mxCall = null;
   if (call) {
     if (call.timer) clearInterval(call.timer);
+    clearTimeout(call._goneTimer);
+    try { if (call._wake) call._wake.release(); } catch (e) { /* noop */ }
+    call._wake = null;
     try {
       const zg = call.zg;
       if (zg) {
@@ -4996,6 +5022,7 @@ async function mxStartCall(withVideo) {
 // ---------- входящий ----------
 function mxOnCallIncoming(p) {
   mxPreloadZego();
+  try { if (window.MxPlayer) window.MxPlayer.pause(); } catch (e) { /* noop */ }
   // Состояние старого звонка могло «зависнуть» (не дошло событие об окончании) — тогда новый звонок раньше автоматически
   // отклонялся, и звонящий видел «Звонок отклонён». Освобождаем то, что явно протухло: входящий звонит максимум 45 с,
   // а подключение, которое не состоялось за 40 с, уже не состоится.
@@ -6360,8 +6387,9 @@ async function mxSendAttachment(chatId, file, opts) {
 // Не даём бесплатному хостингу уснуть: раз в 10 минут стучимся на /ping
 (function () {
   const ping = () => { fetch('/ping', { cache: 'no-store' }).catch(() => {}); };
-  setInterval(ping, 14 * 60 * 1000);
+  setInterval(ping, 8 * 60 * 1000);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') ping(); });
+  window.addEventListener('online', ping);
 })();
 
 init();

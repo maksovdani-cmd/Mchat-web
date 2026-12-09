@@ -64,3 +64,21 @@ html[data-mx-bubble] .msg.mx-vn.mi {
 .mx-vnz-ring circle { fill: none; stroke: var(--accent2, #8b8bff); stroke-width: 2; stroke-dasharray: 301.6; stroke-dashoffset: 301.6; }
 .mx-vnz-pause { width: 64px; height: 64px; border: 0; border-radius: 50%; background: rgba(255, 255, 255, .18); color: #fff; display: flex; align-items: center; justify-content: center; cursor: pointer; }
 @media (prefers-reduced-motion: reduce) { .mx-clock-m, .mx-clock-h { animation-duration: 6s; } .mx-vn-zoom { transition: none; } }
+
+/* ── Кружок «летает»: свёрнутый плавающий кружок поверх любых экранов (логика — mchat-player.js: floatCircle / expandCircle) ── */
+.mx-vn-zoom { transition: opacity .2s, background-color .3s ease, -webkit-backdrop-filter .3s ease, backdrop-filter .3s ease; }
+.mx-vnz-box { display: contents; }                    /* в большом просмотре обёртка невидима для вёрстки */
+.mx-vnz-mbtn, .mx-vnz-pi { display: none; }
+.mx-vnz-min { border: 0; border-radius: 14px; padding: 6px 9px; color: #fff; background: rgba(255, 255, 255, .16); display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.mx-vn-zoom.mini { display: block; background-color: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; pointer-events: none; }
+.mx-vn-zoom.mini .mx-vnz-island { display: none; }
+.mx-vn-zoom.mini .mx-vnz-box { display: block; position: absolute; width: 124px; height: 124px; pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none;
+  transform-origin: 50% 50%; transition: left .34s cubic-bezier(.2, .9, .3, 1.12), top .34s cubic-bezier(.2, .9, .3, 1.12), transform .34s cubic-bezier(.2, .9, .3, 1.12); }
+.mx-vn-zoom.mini .mx-vnz-box.drag { transition: none; }
+.mx-vn-zoom.mini .mx-vnz-circle { width: 100%; height: 100%; transform: none; box-shadow: 0 8px 26px rgba(0, 0, 0, .5); }
+.mx-vn-zoom.mini .mx-vnz-mbtn { display: flex; position: absolute; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; align-items: center; justify-content: center;
+  color: #fff; background: rgba(20, 20, 26, .8); box-shadow: 0 2px 8px rgba(0, 0, 0, .45); cursor: pointer; }
+.mx-vnz-mclose { top: -6px; right: -6px; }
+.mx-vnz-mexp { bottom: -6px; right: -6px; }
+.mx-vn-zoom.mini .mx-vnz-box.paused .mx-vnz-pi { display: flex; position: absolute; inset: 0; align-items: center; justify-content: center; border-radius: 50%; background: rgba(0, 0, 0, .38); color: #fff; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .mx-vn-zoom, .mx-vn-zoom.mini .mx-vnz-box { transition: none; } }

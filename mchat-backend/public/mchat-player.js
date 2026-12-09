@@ -7,9 +7,9 @@
  * (чат перерисовывается — кнопки просто синхронизируются с контроллером).
  *
  * Источник воспроизведения описывается как { kind: 'voice' | 'video', id, chatId, el (HTMLMediaElement), title }.
- * Сквозное воспроизведение между чатами сейчас включено для голосовых (верхний мини-плеер «остров»).
- * Для кружков оно выключено флагом SURVIVES_CHAT_SWITCH.video — архитектура готова: остров умеет показывать любой
- * источник, надо лишь не закрывать просмотр кружка при уходе из чата и переносить его <video> в остров.
+ * Сквозное воспроизведение между чатами включено для голосовых (верхний мини-плеер «остров») и для кружков:
+ * кружок можно свернуть кнопкой — он «летает» маленьким плавающим кружком поверх любых экранов (перетаскивается пальцем,
+ * прилипает к краю), а при уходе из чата сворачивается сам. Тот же <video>, поэтому воспроизведение не прерывается.
  *
  * Загружается сразу после script.js и до остальных файлов: их обёртки (например, волна голосового в mchat-series4.js)
  * оборачивают уже эти функции.
@@ -18,7 +18,7 @@
   'use strict';
 
   var RATES = [0.5, 1, 1.5, 2];
-  var SURVIVES_CHAT_SWITCH = { voice: true, video: false };
+  var SURVIVES_CHAT_SWITCH = { voice: true, video: true };
   var PLAY_ICO = '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><polygon points="7 4 20 12 7 20 7 4"/></svg>';
   var PAUSE_ICO = '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14"/><rect x="14" y="5" width="4" height="14"/></svg>';
   var $ = function (id) { return document.getElementById(id); };
@@ -201,9 +201,15 @@
     var msg = findMsg(wrap.getAttribute('data-mid') || '');
     var ownId = ''; try { ownId = typeof currentUser !== 'undefined' && currentUser ? currentUser.id : ''; } catch (e) { /* noop */ }
     var sender = msg && (String(msg.senderId) === String(ownId) ? 'Вы' : (msg.senderName || msg.sender || ''));
-    zoom.innerHTML = '<div class="mx-vnz-island"><button class="mx-vnz-pause" aria-label="Пауза"></button><span class="mx-vnz-sender">' + esc(sender || 'Кружок') + '</span><button class="mx-vnz-rate" data-rate="1">1x</button></div>'
-      + '<div class="mx-vnz-circle"><video playsinline preload="auto"></video>'
-      + '<svg class="mx-vnz-ring" viewBox="0 0 100 100"><circle cx="50" cy="50" r="48"/></svg></div>';
+    var MIN_ICO = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" y1="10" x2="21" y2="3"/><line x1="3" y1="21" x2="10" y2="14"/></svg>';
+    var EXP_ICO = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>';
+    var X_ICO = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>';
+    zoom.innerHTML = '<div class="mx-vnz-island"><button class="mx-vnz-pause" aria-label="Пауза"></button><span class="mx-vnz-sender">' + esc(sender || 'Кружок') + '</span><button class="mx-vnz-rate" data-rate="1">1x</button><button class="mx-vnz-min" aria-label="Свернуть в плавающий кружок" title="Свернуть">' + MIN_ICO + '</button></div>'
+      + '<div class="mx-vnz-box"><div class="mx-vnz-circle"><video playsinline preload="auto"></video>'
+      + '<svg class="mx-vnz-ring" viewBox="0 0 100 100"><circle cx="50" cy="50" r="48"/></svg>'
+      + '<div class="mx-vnz-pi">' + PLAY_ICO.replace(/16/g, '30') + '</div></div>'
+      + '<button class="mx-vnz-mbtn mx-vnz-mclose" aria-label="Закрыть">' + X_ICO + '</button>'
+      + '<button class="mx-vnz-mbtn mx-vnz-mexp" aria-label="Развернуть">' + EXP_ICO + '</button></div>';
     document.body.appendChild(zoom);
     var v = zoom.querySelector('video'), ring = zoom.querySelector('.mx-vnz-ring circle');
     var btn = zoom.querySelector('.mx-vnz-pause');
@@ -227,6 +233,8 @@
       var rect = e.currentTarget.getBoundingClientRect(); v.currentTime = Math.max(0, Math.min(v.duration || Infinity, v.currentTime + (e.clientX >= rect.left + rect.width / 2 ? 5 : -5)));
     });
     zoom.addEventListener('click', function (e) {
+      if (zoom.classList.contains('mini')) return;   // в свёрнутом режиме всё решают жесты самого кружка (ниже)
+      if (e.target.closest('.mx-vnz-min')) { e.stopPropagation(); floatCircle(); return; }
       var rb = e.target.closest('[data-rate]');
       if (rb) return;
       if (e.target.closest('.mx-vnz-pause')) { e.stopPropagation(); if (v.paused) { v.play().catch(function () {}); btn.innerHTML = PAUSE_ICO.replace(/16/g, '26'); } else { v.pause(); btn.innerHTML = PLAY_ICO.replace(/16/g, '26'); } return; }
@@ -235,6 +243,44 @@
         tapTimer = setTimeout(function () { tapTimer = null; if (v.paused) { v.play().catch(function () {}); btn.innerHTML = PAUSE_ICO.replace(/16/g, '26'); } else { v.pause(); btn.innerHTML = PLAY_ICO.replace(/16/g, '26'); } }, 230);
       } else if (e.target === zoom) closeCircle();
     });
+    // ── свёрнутый («летающий») кружок: тянется пальцем и прилипает к краю; тап — пауза/продолжить; ⤢ — развернуть; ✕ — закрыть ──
+    var box = zoom.querySelector('.mx-vnz-box'), drag = null;
+    v.addEventListener('play', function () { box.classList.remove('paused'); });
+    v.addEventListener('pause', function () { if (!v.ended) box.classList.add('paused'); });
+    box.addEventListener('pointerdown', function (e) {
+      if (!zoom || !zoom.classList.contains('mini') || e.target.closest('.mx-vnz-mbtn')) return;
+      drag = { id: e.pointerId, sx: e.clientX, sy: e.clientY, ox: box.offsetLeft, oy: box.offsetTop, moved: false };
+      try { box.setPointerCapture(e.pointerId); } catch (er) { /* не критично */ }
+      box.classList.add('drag');
+    });
+    box.addEventListener('pointermove', function (e) {
+      if (!drag || e.pointerId !== drag.id) return;
+      var dx = e.clientX - drag.sx, dy = e.clientY - drag.sy;
+      if (!drag.moved && Math.abs(dx) + Math.abs(dy) < 6) return;   // меньше 6 px — это тап, а не перетаскивание
+      drag.moved = true;
+      var pt = clampMini(drag.ox + dx, drag.oy + dy);
+      box.style.left = pt.x + 'px'; box.style.top = pt.y + 'px';
+    });
+    function endDrag(e, cancelled) {
+      if (!drag || e.pointerId !== drag.id) return;
+      var d = drag; drag = null;
+      box.classList.remove('drag');
+      try { box.releasePointerCapture(e.pointerId); } catch (er) { /* не критично */ }
+      if (d.moved) {
+        // «прилипаем» к ближайшему боковому краю — кружок мягко долетает (CSS transition на left/top)
+        var snapX = (box.offsetLeft + MINI / 2 < window.innerWidth / 2) ? 8 : window.innerWidth - MINI - 8;
+        var pt = clampMini(snapX, box.offsetTop);
+        box.style.left = pt.x + 'px'; box.style.top = pt.y + 'px';
+        miniPos = pt;
+      } else if (!cancelled) {
+        if (v.paused) { var pp = v.play(); if (pp && pp.catch) pp.catch(function () { /* ничего */ }); } else v.pause();
+      }
+    }
+    box.addEventListener('pointerup', function (e) { endDrag(e, false); });
+    box.addEventListener('pointercancel', function (e) { endDrag(e, true); });
+    zoom.querySelector('.mx-vnz-mclose').addEventListener('click', function (e) { e.stopPropagation(); closeCircle(); });
+    zoom.querySelector('.mx-vnz-mexp').addEventListener('click', function (e) { e.stopPropagation(); expandCircle(); });
+
     var pr = v.play(); if (pr && pr.catch) pr.catch(function () { toast('Не удалось воспроизвести кружок'); closeCircle(); });
     requestAnimationFrame(function () { zoom && zoom.classList.add('on'); });
   }
@@ -246,18 +292,71 @@
     if (cur && cur.kind === 'video') cur = null;
     if (!silent) refresh();
   }
+  // ── кружок «летает»: сворачивание в плавающий кружок и обратно ──
+  var MINI = 124;        // диаметр свёрнутого кружка, px
+  var miniPos = null;    // где его оставили в прошлый раз {x, y}
+  function clampMini(x, y) {
+    var vw = window.innerWidth, vh = window.innerHeight, m = 8, top = 52, bottom = 12;   // сверху оставляем место под статус-бар
+    return { x: Math.min(Math.max(m, x), Math.max(m, vw - MINI - m)), y: Math.min(Math.max(top, y), Math.max(top, vh - MINI - m - bottom)) };
+  }
+  function syncPauseBtn() {
+    if (!zoom) return;
+    var b = zoom.querySelector('.mx-vnz-pause'), v = zoom.querySelector('video');
+    if (b && v) b.innerHTML = (v.paused ? PLAY_ICO : PAUSE_ICO).replace(/16/g, '26');
+  }
+  function floatCircle() {
+    if (!zoom || zoom.classList.contains('mini')) return;
+    var box = zoom.querySelector('.mx-vnz-box'), circ = zoom.querySelector('.mx-vnz-circle'), v = zoom.querySelector('video');
+    if (!box || !circ) return;
+    var r = circ.getBoundingClientRect();   // замеряем большой кружок ДО сворачивания
+    var target = clampMini(miniPos ? miniPos.x : window.innerWidth - MINI - 12, miniPos ? miniPos.y : 96);
+    // «взлёт»: стартуем из центра большого кружка в его размере, затем летим в угол и уменьшаемся
+    box.style.transition = 'none';
+    zoom.classList.add('mini');
+    box.style.left = (r.left + r.width / 2 - MINI / 2) + 'px';
+    box.style.top = (r.top + r.height / 2 - MINI / 2) + 'px';
+    box.style.transform = 'scale(' + (r.width / MINI || 1).toFixed(3) + ')';
+    void box.offsetWidth;                   // применяем стартовое положение без анимации
+    box.style.transition = '';
+    box.style.left = target.x + 'px'; box.style.top = target.y + 'px'; box.style.transform = '';
+    miniPos = target;
+    box.classList.toggle('paused', !!v && v.paused && !v.ended);
+  }
+  function expandCircle() {
+    if (!zoom || !zoom.classList.contains('mini')) return;
+    var box = zoom.querySelector('.mx-vnz-box');
+    zoom.classList.remove('mini');
+    if (box) { box.style.left = box.style.top = box.style.transform = box.style.transition = ''; box.classList.remove('paused', 'drag'); }
+    syncPauseBtn();
+    zoom.classList.remove('on'); requestAnimationFrame(function () { if (zoom) zoom.classList.add('on'); });
+  }
+  window.addEventListener('resize', function () {
+    if (!zoom || !zoom.classList.contains('mini')) return;
+    var box = zoom.querySelector('.mx-vnz-box'); if (!box) return;
+    var pt = clampMini(box.offsetLeft, box.offsetTop);
+    box.style.left = pt.x + 'px'; box.style.top = pt.y + 'px'; miniPos = pt;
+  });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && zoom) closeCircle(); });
-  // у кружка нет сквозного режима: при уходе из чата просмотр закрывается (см. SURVIVES_CHAT_SWITCH.video)
+  // Уходим из чата на другой экран — кружок не закрывается, а сворачивается и «летит» в угол (выход из аккаунта — закрывает)
   (function () {
     var _g = window.goTo;
-    if (typeof _g === 'function') window.goTo = function (id) { if (zoom && !SURVIVES_CHAT_SWITCH.video) closeCircle(); return _g.apply(this, arguments); };
+    if (typeof _g === 'function') window.goTo = function (id) {
+      try {
+        if (zoom) {
+          var act = document.querySelector('.screen.active');
+          if (id === 's-login' || id === 's-code') closeCircle(true);
+          else if (!act || act.id !== id) { if (SURVIVES_CHAT_SWITCH.video) floatCircle(); else closeCircle(); }
+        }
+      } catch (e) { /* навигацию не ломаем */ }
+      return _g.apply(this, arguments);
+    };
   })();
 
   // ── публичное API и подмена старых функций ──
   window.MxPlayer = {
     RATES: RATES, get rate() { return rate; }, get current() { return cur; },
     setRate: setRate, cycleRate: cycleRate, pause: pause, stop: stop, refresh: refresh,
-    voiceToggle: voiceToggle, openCircle: openCircle, closeCircle: closeCircle,
+    voiceToggle: voiceToggle, openCircle: openCircle, closeCircle: closeCircle, floatCircle: floatCircle, expandCircle: expandCircle,
   };
   window.mxVoicePlayToggle = voiceToggle;
   window.mxVoiceSeek = voiceSeek;

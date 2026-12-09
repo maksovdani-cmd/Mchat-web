@@ -1190,17 +1190,18 @@
     window.mxCallCleanup('Звонок завершён');
   };
   // Закрыли вкладку/приложение во время звонка — сообщаем серверу, чтобы у собеседника звонок тоже завершился
-  window.addEventListener('pagehide', () => {
+  window.addEventListener('pagehide', (e) => {
+    if (e && e.persisted) return;   // страницу лишь «заморозили» (свернули приложение/погасили экран) — звонок не трогаем
     const call = G.call;
     if (call && call.id && !call._leftSent) { call._leftSent = true; try { navigator.sendBeacon('/api/calls/' + encodeURIComponent(call.id) + '/leave', new Blob(['{}'], { type: 'application/json' })); } catch (e) { /* noop */ } }
   });
-  // Сторож: собеседник пропал, а событие «звонок завершён» не дошло (потеря связи) — через 6 с закрываем сами
+  // Сторож: собеседник пропал, а событие «звонок завершён» не дошло (потеря связи) — через 20 с закрываем сами (раньше 6 с: короткий обрыв уже убивал звонок)
   setInterval(() => {
     const call = G.call;
     if (!call) return;
     if (!call.isGroup && call.startedAt && call.remote && call.remote.size === 0) {
       if (!call._emptySince) call._emptySince = Date.now();
-      else if (Date.now() - call._emptySince > 6000) window.mxCallCleanup('Звонок завершён');
+      else if (Date.now() - call._emptySince > 20000) window.mxCallCleanup('Звонок завершён');
     } else call._emptySince = 0;
   }, 2000);
 

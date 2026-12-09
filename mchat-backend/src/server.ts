@@ -105,6 +105,7 @@ app.use(express.json({ limit: '64kb' }));
 
 // Лёгкий эндпоинт для «пинга»: не трогает базу, просто отвечает 200
 app.get('/ping', (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
   res.status(200).send('ok');
 });
 
@@ -197,15 +198,18 @@ setInterval(() => purgeExpiredStories().catch((e) => console.error('purge storie
 
 // Чтобы бесплатный Render не засыпал (он усыпляет сервис после ~15 минут без входящих запросов):
 // сервер сам стучится на свой публичный /ping — запрос идёт через прокси Render и считается активностью.
-// Интервал по умолчанию 10 минут (запас 5 минут до сна); можно поменять переменной KEEPALIVE_MINUTES (1–14).
+// Интервал по умолчанию 5 минут (до порога сна успевает пройти несколько запросов, а не один); можно поменять переменной KEEPALIVE_MINUTES (1–14).
+// ВАЖНО: самопинг только НЕ даёт заснуть. Если Render всё же усыпил сервис (перезапуск, лимит часов), разбудить его может лишь внешний
+// запрос — поэтому дополнительно поставь бесплатный монитор (UptimeRobot / cron-job.org) на https://<твой-адрес>/ping раз в 5 минут.
 // Адрес берём из RENDER_EXTERNAL_URL (его Render задаёт сам), иначе из APP_URL. Только в проде.
-if (config.isProd) {
+if (config.isProd || process.env.RENDER) {   // RENDER задаёт сам Render — самопинг работает, даже если NODE_ENV указан неверно
   const SERVER_URL = (process.env.RENDER_EXTERNAL_URL || config.appOrigin).replace(/\/+$/, '');
-  const everyMin = Math.min(14, Math.max(1, Number(process.env.KEEPALIVE_MINUTES) || 10));
+  const everyMin = Math.min(14, Math.max(1, Number(process.env.KEEPALIVE_MINUTES) || 5));
+  if (/localhost|127\.0\.0\.1|\[::1\]/.test(SERVER_URL)) console.warn('⚠️ Самопинг стучится на', SERVER_URL, '— это не публичный адрес, Render он не удержит. Задай APP_URL=https://<твой-сервис>.onrender.com');
   const selfPing = (attempt = 1) => {
     const t0 = Date.now();
     const retry = () => { if (attempt < 3) setTimeout(() => selfPing(attempt + 1), 20_000).unref(); };
-    fetch(`${SERVER_URL}/ping`, { signal: AbortSignal.timeout(15_000), headers: { 'user-agent': 'mchat-keepalive' } })
+    fetch(`${SERVER_URL}/ping`, { cache: 'no-store', signal: AbortSignal.timeout(15_000), headers: { 'user-agent': 'mchat-keepalive' } })
       .then((r) => {
         console.log(`🏓 пинг ${r.status} за ${Date.now() - t0} мс (${SERVER_URL}/ping)`);
         if (!r.ok) retry();
