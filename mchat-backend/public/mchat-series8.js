@@ -318,6 +318,14 @@
       }
       if (dead()) { stopTracks(vs.getTracks().concat(audioTracks)); return; }
       const track = vs.getVideoTracks()[0];
+      // Просили 60 кадров/с, а камера открылась на меньшей частоте — пробуем переключить её на режим 60 (если такого нет, останется как есть)
+      try {
+        const fr0 = (track.getSettings && track.getSettings().frameRate) || 0;
+        if (prof.fps >= 60 && fr0 && fr0 < 50 && track.applyConstraints) {
+          await Promise.race([track.applyConstraints({ width: { ideal: prof.capW }, height: { ideal: prof.capH }, frameRate: { ideal: 60 } }), sleep8(1500)]);
+        }
+        console.info('[camera] частота камеры:', fr0 || '?', '→', (track.getSettings && track.getSettings().frameRate) || '?', 'кадров/с');
+      } catch (e) { /* камера не умеет 60 — работаем как раньше */ }
       cam.stream = new MediaStream([track].concat(audioTracks));
       const st = (track.getSettings && track.getSettings()) || {};
       cam.facing = (window.MxCamera && MxCamera.facingOf(track)) || st.facingMode || cam.facing;

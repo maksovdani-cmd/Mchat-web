@@ -33,10 +33,14 @@ export const callsEnabled = () => !!config.ZEGO_APP_ID && !!config.ZEGO_SERVER_S
 const TOKEN_TTL_SEC = 2 * 60 * 60;
 
 /**
- * Токен ZEGOCLOUD token04 (AES-256-GCM) — алгоритм из официального zego_server_assistant.
+ * Токен ZEGOCLOUD token04 — РОВНО как в официальном zego_server_assistant (github.com/ZEGOCLOUD/zego_server_assistant, Node/Go/Java/Python):
+ *   '04' + base64( expire[8, big-endian] + длина IV[2] + IV[16] + длина данных[2] + AES-256-CBC(JSON) )
+ * Раньше здесь был собственный формат (AES-GCM, 12-байтовый nonce и лишний байт «режима» в конце). Ни одна официальная версия
+ * генератора так не делает — ZEGO не мог расшифровать такой токен и отвечал ошибкой входа 1002099 («токен не принят»).
  * Токен привязан к одной комнате и пользователю: войти в чужой звонок с ним нельзя.
  */
 function generateToken04(appId: number, userId: string, secret: string, ttlSec: number, payload: string): string {
+  if (secret.length !== 32) throw new Error('ZEGO_SERVER_SECRET должен быть ровно 32 символа');
   const ctime = Math.floor(Date.now() / 1000);
   const info = {
     app_id: appId,
@@ -46,15 +50,16 @@ function generateToken04(appId: number, userId: string, secret: string, ttlSec: 
     expire: ctime + ttlSec,
     payload,
   };
-  const nonce = crypto.randomBytes(12);
-  const cipher = crypto.createCipheriv('aes-256-gcm', secret, nonce);
-  const encrypted = Buffer.concat([cipher.update(JSON.stringify(info), 'utf8'), cipher.final(), cipher.getAuthTag()]);
+  // IV — 16 случайных символов [0-9a-z] (как makeRandomIv в официальном коде)
+  const alphabet = '0123456789abcdefghijklmnopqrstuvwxyz';
+  const iv = Buffer.from(Array.from(crypto.randomBytes(16), (b) => alphabet[b % alphabet.length]).join(''), 'utf8');
+  const cipher = crypto.createCipheriv('aes-256-cbc', Buffer.from(secret, 'utf8'), iv); // PKCS#5/7-дополнение включено по умолчанию
+  const encrypted = Buffer.concat([cipher.update(JSON.stringify(info), 'utf8'), cipher.final()]);
 
   const expire = Buffer.alloc(8); expire.writeBigInt64BE(BigInt(info.expire));
-  const nonceLen = Buffer.alloc(2); nonceLen.writeUInt16BE(nonce.length);
+  const ivLen = Buffer.alloc(2); ivLen.writeUInt16BE(iv.length);
   const dataLen = Buffer.alloc(2); dataLen.writeUInt16BE(encrypted.length);
-  const mode = Buffer.from([1]); // 1 = GCM
-  return '04' + Buffer.concat([expire, nonceLen, nonce, dataLen, encrypted, mode]).toString('base64');
+  return '04' + Buffer.concat([expire, ivLen, iv, dataLen, encrypted]).toString('base64');
 }
 
 /** Данные, которые клиенту нужны для входа в комнату ZEGOCLOUD. */

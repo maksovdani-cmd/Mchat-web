@@ -304,7 +304,7 @@
   initCallUi();
 
   /* ═════════════ 5. Кружочки: MxPerf + переключение камеры при записи ═════════════ */
-  const PERF_KEY = 'mx_perf_v2';
+  const PERF_KEY = 'mx_perf_v3';   // v3: пересчёт уровня устройства (старые результаты могли быть занижены прежним детектором «тормозов»)
   const MxPerf = {
     _r: null,
     /** Быстрый тест (≈150 мс): рисуем кадры на canvas и считаем, сколько успеваем. Результат кешируется на 7 дней. */
@@ -344,21 +344,27 @@
       try { localStorage.setItem(PERF_KEY, JSON.stringify(r)); } catch (e) { /* noop */ }
       return (this._r = r);
     },
-    downgrade() {   // если запись «тормозила», в следующий раз берём уровень ниже
-      const r = this.detect(); const next = r.tier === 'high' ? 'mid' : 'low';
-      if (next === r.tier) return;
-      r.tier = next; r.at = Date.now(); this._r = r;
+    downgrade() {   // запись «тормозила»: сначала снижаем 60 → 30 к/с, а если и 30 не тянет — берём уровень ниже
+      const r = this.detect();
+      if (!r.fpsCap || r.fpsCap > 30) r.fpsCap = 30;
+      else r.tier = r.tier === 'high' ? 'mid' : 'low';
+      r.at = Date.now(); this._r = r;     // через 7 дней кэш устареет, и 60 к/с попробуем снова
       try { localStorage.setItem(PERF_KEY, JSON.stringify(r)); } catch (e) { /* noop */ }
     },
     /** Параметры записи под устройство и режим качества (SD ≤200 КБ / HD ≤2 МБ, как и раньше). */
     profile() {
       // Кружок и камера в чате: выбора HD в интерфейсе больше нет — всегда максимум, который тянет устройство (уровень tier подбирается автоматически)
       const hd = true;
-      const t = this.detect().tier;
+      const r = this.detect(), t = r.tier;
+      // Целимся в 60 к/с (плавное видео). Если на этом устройстве запись «тормозила», detect().fpsCap == 30 — тогда 30.
+      // Реальную частоту всё равно ограничивает сама камера: запись не превысит то, что она отдаёт.
+      const fps = Math.min(60, r.fpsCap || 60), hi = fps > 30;
       if (!hd) return { tier: t, hd, capW: 640, capH: 480, side: 360, fps: t === 'low' ? 20 : 25, videoBps: t === 'low' ? 180000 : 250000, audioBps: 16000 };
-      if (t === 'high') return { tier: t, hd, capW: 1280, capH: 720, side: 720, fps: 30, videoBps: 1650000, audioBps: 96000 };   // 60 с ≈ 15 МБ
-      if (t === 'mid') return { tier: t, hd, capW: 960, capH: 540, side: 540, fps: 30, videoBps: 1300000, audioBps: 64000 };
-      return { tier: t, hd, capW: 640, capH: 480, side: 420, fps: 24, videoBps: 800000, audioBps: 48000 };
+      // Камеру просим в 1280×720: в этом режиме у большинства телефонов есть 60 к/с (в 640×480 обычно только 30), а квадрат нужной стороны вырезает canvas.
+      // Битрейты подобраны под лимит: 60 с кружка ≤ ≈20 МБ (до 22 МБ перекодирование не включается, лимит сервера 30 МБ).
+      if (t === 'high') return { tier: t, hd, capW: 1280, capH: 720, side: 720, fps, videoBps: hi ? 2400000 : 1650000, audioBps: 96000 };
+      if (t === 'mid') return { tier: t, hd, capW: 1280, capH: 720, side: 540, fps, videoBps: hi ? 2000000 : 1300000, audioBps: 64000 };
+      return { tier: t, hd, capW: 1280, capH: 720, side: 420, fps, videoBps: hi ? 1400000 : 800000, audioBps: 48000 };
     },
   };
   window.MxPerf = MxPerf;
@@ -404,21 +410,35 @@
     finally { cam.switching = false; if (btn) btn.disabled = false; }
   };
 
-  /** Запись через canvas: источник кадров (камеру) можно менять на лету, а файл остаётся цельным. */
+  /** Запись через canvas: источник кадров (камеру) можно менять на лету, а файл остаётся цельным.
+   *  Кадры рисуются ровно по приходу кадра с камеры (requestVideoFrameCallback), поэтому видео получается плавным — до 60 к/с,
+   *  если сама камера их отдаёт. Раньше рисование шло по таймеру с потолком 24–30 к/с. */
   function createPipeline(prof) {
     const video = camVideo();
     const S = prof.side;
     const canvas = document.createElement('canvas'); canvas.width = S; canvas.height = S;
     const ctx = canvas.getContext('2d', { alpha: false });
-    let raf = 0, stopped = false, last = 0, slow = 0, frames = 0;
-    const step = 1000 / prof.fps;
-    const draw = (ts) => {
+    // выше, чем отдаёт сама камера, частоту не поднять: берём её реальную (если браузер сообщает), но не больше целевой
+    let camFps = 0;
+    try { const c0 = camState(); const tr = c0 && c0.stream && c0.stream.getVideoTracks()[0]; camFps = (tr && tr.getSettings && tr.getSettings().frameRate) || 0; } catch (e) { /* noop */ }
+    const fps = Math.max(15, Math.min(prof.fps, camFps ? Math.round(camFps) : prof.fps));
+    console.info('[camera] запись кружка: ' + fps + ' к/с (камера: ' + (camFps ? Math.round(camFps) : '?') + ', цель: ' + prof.fps + '), сторона ' + S + ' px, ' + Math.round(prof.videoBps / 1000) + ' кбит/с');
+    let raf = 0, vfc = 0, stopped = false, last = 0, slow = 0, frames = 0;
+    let lastPF = 0, seen = 0, missed = 0, drawn = 0, tStart = 0;   // rVFC: presentedFrames считает ВСЕ кадры камеры — так видно, сколько мы пропустили
+    const step = 1000 / fps;
+    const useVfc = typeof video.requestVideoFrameCallback === 'function';
+    const tick = (ts, meta) => {
       if (stopped) return;
-      raf = requestAnimationFrame(draw);
-      if (ts - last < step - 2) return;
+      if (useVfc) vfc = video.requestVideoFrameCallback(tick); else raf = requestAnimationFrame(tick);
+      if (!useVfc && ts - last < step - 2) return;         // запасной путь (rAF): держим целевую частоту; rVFC приходит ровно на каждый кадр камеры
       const dt = ts - last; last = ts; frames++;
-      if (frames > 15 && dt > step * 1.8) slow++;          // кадры отрисовываются заметно дольше нормы → устройство не тянет
+      if (useVfc && meta && typeof meta.presentedFrames === 'number') {
+        if (lastPF) { const gap = meta.presentedFrames - lastPF - 1; if (gap > 0) missed += gap; seen += gap + 1; }   // «дырка» = не успели обработать кадр
+        lastPF = meta.presentedFrames;
+      } else if (frames > 15 && dt > step * 1.8) slow++;   // без rVFC-метаданных: кадры отрисовываются заметно дольше нормы
       if (video.readyState < 2 || !video.videoWidth) return;   // идёт переключение камеры — оставляем предыдущий кадр
+      if (!tStart) tStart = performance.now();
+      drawn++;
       const vw = video.videoWidth, vh = video.videoHeight, m = Math.min(vw, vh);
       const sx = (vw - m) / 2, sy = (vh - m) / 2;
       const c = camState();
@@ -427,15 +447,18 @@
       ctx.drawImage(video, sx, sy, m, m, 0, 0, S, S);
       ctx.restore();
     };
-    raf = requestAnimationFrame(draw);
-    const out = canvas.captureStream(prof.fps);
+    if (useVfc) vfc = video.requestVideoFrameCallback(tick); else raf = requestAnimationFrame(tick);
+    const out = canvas.captureStream(fps);
     const c0 = camState();
     if (c0 && c0.stream) c0.stream.getAudioTracks().forEach((t) => out.addTrack(t));
     return {
       stream: out,
       stop() {
         stopped = true; cancelAnimationFrame(raf);
-        if (frames > 60 && slow / frames > 0.25) MxPerf.downgrade();   // запомним: на этом устройстве нужен уровень ниже
+        try { if (useVfc && video.cancelVideoFrameCallback) video.cancelVideoFrameCallback(vfc); } catch (e) { /* noop */ }
+        if (tStart && drawn > 30) console.info('[camera] кружок записан: ' + Math.round(drawn / ((performance.now() - tStart) / 1000)) + ' к/с (пропущено кадров камеры: ' + missed + ' из ' + (seen || '?') + ')');
+        const tooSlow = seen > 60 ? missed / seen > 0.2 : (frames > 60 && slow / frames > 0.25);
+        if (tooSlow) MxPerf.downgrade();   // запомним: на этом устройстве нужна ступень ниже (сначала 30 к/с, затем уровень)
       },
     };
   }

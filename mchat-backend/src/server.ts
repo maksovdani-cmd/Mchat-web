@@ -223,6 +223,9 @@ if (config.isProd || process.env.RENDER) {   // RENDER задаёт сам Rende
   console.log('🏓 самопинг выключен: NODE_ENV не production');
 }
 
+// Через 5 секунд после запуска сервер сам спрашивает у ZEGO, подходят ли ключи, и пишет ответ в лог (видно в Render → Logs)
+if (config.ZEGO_APP_ID && config.ZEGO_SERVER_SECRET) setTimeout(() => { verifyZegoKeys().then((m) => console.log(m)).catch(() => { /* не критично */ }); }, 5_000).unref();
+
 // Звонки: показываем в логах, настроены ли ключи ZEGOCLOUD (сами ключи не печатаем)
 console.log(config.ZEGO_APP_ID && config.ZEGO_SERVER_SECRET
   ? `📞 звонки ZEGO включены: AppID ${config.ZEGO_APP_ID}, ServerSecret ${config.ZEGO_SERVER_SECRET.length} символов`
