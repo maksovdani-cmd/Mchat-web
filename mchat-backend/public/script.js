@@ -4669,6 +4669,21 @@ const MX_ZEGO_VERSION = '3.12.0';
 
 /** Не даём экрану гаснуть во время звонка: на гаснущем экране браузер усыпляет страницу, сигнальный сокет ZEGO простаивает
  *  («the socket is idle») и связь обрывается. Wake Lock отпускается сам при сворачивании — берём заново при возврате. */
+/** Ошибка входа в комнату ZEGO: спрашиваем у сервера, подходят ли ключи, и показываем ответ на экране (не чаще раза в минуту). */
+function mxCallDiagnose(err) {
+  try { console.error('[call] причина отказа ZEGO:', JSON.stringify(err), err && (err.code || err.errorCode), err && (err.msg || err.message)); } catch (e) { /* noop */ }
+  const now = Date.now();
+  if (window.__mxDiagAt && now - window.__mxDiagAt < 60000) return;
+  window.__mxDiagAt = now;
+  fetch('/api/calls/check', { credentials: 'include' })
+    .then((r) => r.json().catch(() => ({})).then((j) => ({ status: r.status, j })))
+    .then(({ status, j }) => {
+      let msg = String((j && j.message) || '').replace(/^📞\s*/, '');
+      if (!msg && status === 404) msg = 'Сервер (Render) отвечает, что адреса проверки ключей звонков нет — там старая версия. Задеплой свежий код (git push) и дождись статуса Live.';
+      if (msg) { showToast(msg); try { alert(msg); } catch (e) { /* noop */ } }
+    }).catch(() => {});
+}
+
 async function mxCallWakeLock(call) {
   try {
     if (!navigator.wakeLock || !call || mxCall !== call || call._wake) return;
@@ -4887,12 +4902,8 @@ async function mxCallConnect(call, r) {
       console.error('[call] roomStateChanged:', reason, errorCode);
       // 1002099 — ZEGOCLOUD не принял токен: пара AppID/ServerSecret на сервере неверная
       if (reason === 'LOGIN_FAILED' && Number(errorCode) === 1002099) {
-        mxCallCleanup('Звонок не подключился (ZEGO, код 1002099). Проверяю ключи на сервере…');
-        // сервер сам спрашивает у ZEGO, подходят ли ключи, и мы показываем ответ прямо на экране
-        fetch('/api/calls/check', { credentials: 'include' }).then(r => r.json()).then(j => {
-          const msg = String((j && j.message) || '').replace(/^📞\s*/, '');
-          if (msg) { showToast(msg); try { alert(msg); } catch (e) { /* noop */ } }
-        }).catch(() => {});
+        mxCallCleanup('Звонок не подключился (ZEGO отклонил вход, код 1002099). Проверяю ключи на сервере…');
+        mxCallDiagnose({ reason, errorCode });
       }
       else mxCallCleanup(reason === 'LOGIN_FAILED' ? 'Не удалось войти в звонок (код ' + errorCode + ')' : 'Связь прервалась');
     }
@@ -4927,7 +4938,15 @@ async function mxCallConnect(call, r) {
 
   console.info('[call] connecting to room', r.roomId);
   try { await zg.loginRoom(r.roomId, r.token, { userID: r.userId, userName: r.userName }, { userUpdate: true }); }
-  catch (e) { console.error('[call] loginRoom failed:', e); mediaP.then(dropLocal); throw e; }
+  catch (e) {
+    console.error('[call] loginRoom failed:', e, (() => { try { return JSON.stringify(e); } catch (x) { return ''; } })());
+    mediaP.then(dropLocal);
+    mxCallDiagnose(e);
+    // у объекта-ошибки ZEGO нет message — делаем нормальную ошибку с кодом, чтобы он был виден в уведомлении
+    const err = new Error('ZEGO ' + ((e && (e.code || e.errorCode)) || 'отклонил вход') + (e && e.msg ? ': ' + e.msg : ''));
+    err.zego = e;
+    throw err;
+  }
   console.info('[call] logged in to room', r.roomId, 'as', r.userId);
   if (mxCall !== call) {   // пока подключались, звонок закрыли (таймаут/«Завершить»): не оживляем его, освобождаем движок и микрофон
     mediaP.then(dropLocal);
@@ -4978,6 +4997,8 @@ function mxMediaErrorText(kind, e) {
 function mxCallCleanup(message) {
   mxRingStop();
   const call = mxCall;
+  // Диагностика: кто и почему закрыл звонок (в консоли браузера видно сообщение и цепочку вызовов)
+  if (call) console.warn('[call] ЗВОНОК ЗАКРЫТ. Сообщение: «' + (message || 'без сообщения') + '». id=' + call.id + ', подключение к комнате: ' + (call.connected ? 'было' : 'не завершилось') + ', прошло ' + Math.round((Date.now() - (call.t0 || Date.now())) / 100) / 10 + ' с.\nКто вызвал:\n' + String(new Error().stack).split('\n').slice(2, 8).join('\n'));
   mxCall = null;
   if (call) {
     if (call.timer) clearInterval(call.timer);
@@ -5069,6 +5090,7 @@ async function mxCallAccept() {
   catch (e) { if (mxCall === call) mxCallCleanup('Не удалось подключиться к звонку' + (e && e.message ? ' (' + e.message + ')' : '')); }
 }
 function mxOnCallEnded(p) {
+  console.warn('[call] сервер прислал «звонок окончен»: причина=' + (p && p.reason) + ', id=' + (p && p.callId));
   if (mxIncoming && mxIncoming.callId === p.callId) { mxHideIncoming(); showToast(p.reason === 'missed' ? 'Пропущенный звонок' : 'Звонок отменён'); return; }
   if (mxCall && mxCall.id === p.callId) {
     mxCall.leftSent = true; // сервер уже знает, что звонок окончен
