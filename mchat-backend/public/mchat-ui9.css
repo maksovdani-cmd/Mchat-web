@@ -15,7 +15,7 @@ html:not(.mx-noanim) .msg.mo[data-mx9].mx7-new:not(.mx-send-anim) { animation: n
 
 /* ═════════ 4. Панель и сворачивание звонка ═════════ */
 #call-screen .call-bar {
-  --mx9-b: clamp(36px, 10vw, 46px);
+  --mx9-b: clamp(40px, 11.5vw, 50px);
   left: 8px; right: 8px; width: auto; max-width: none; transform: none;
   flex-direction: row; justify-content: space-between; gap: clamp(4px, 1.6vw, 10px);
   padding: 7px 9px; border-radius: 999px; bottom: calc(12px + env(safe-area-inset-bottom));
@@ -40,7 +40,7 @@ html:not(.mx-noanim) .msg.mo[data-mx9].mx7-new:not(.mx-send-anim) { animation: n
 #call-screen.mx-call-minimized .call-minimize { width:38px; height:38px; background:rgba(20,20,20,.72); }
 #call-screen.mx-call-minimized .call-minimize svg { width:21px; height:21px; }
 @media (max-width: 360px) {
-  #call-screen .call-bar { left:5px; right:5px; gap:3px; padding:6px; }
+  #call-screen .call-bar { --mx9-b:40px; left:5px; right:5px; gap:3px; padding:6px; }
   #call-screen .call-bar-grid { gap:3px; }
 }
 
