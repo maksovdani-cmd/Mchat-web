@@ -1,0 +1,85 @@
+/* mchat-ui9.css — стили к mchat-ui9.js (шесть правок интерфейса). Подключается последним, чтобы перекрывать прежние правила. */
+
+/* ═════════ 1. Анимация отправки ═════════ */
+/* Исходящее сообщение «влетает» снизу справа и мягко оседает. Конечное состояние берётся у самого элемента (не задаём opacity в конце),
+   поэтому у ещё не подтверждённого сообщения остаётся его полупрозрачность. */
+@keyframes mx9-send {
+  0%   { opacity: 0; transform: translate3d(16px, 38px, 0) scale(.8); }
+  58%  { transform: translate3d(0, -3px, 0) scale(1.03); }
+  100% { transform: none; }
+}
+html:not(.mx-noanim) .msg.mo.mx-send-anim { animation: mx9-send .36s cubic-bezier(.2, .85, .25, 1) backwards; transform-origin: 100% 100%; will-change: transform, opacity; }
+html.mx-lite .msg.mo.mx-send-anim { animation-duration: .18s; }
+/* прежняя «мягкая» анимация новых сообщений не должна повторяться, когда сервер подтвердил и чат перерисовался */
+html:not(.mx-noanim) .msg.mo[data-mx9].mx7-new:not(.mx-send-anim) { animation: none; }
+
+/* ═════════ 4. Видеозвонок: овальная панель кнопок ═════════ */
+/* Раньше панель была большой карточкой в два ряда и закрывала пол-экрана. Теперь — компактный овал в один ряд.
+   Работает только когда на экране звонка стоит класс .mx-vcall (видеозвонок); аудиозвонок остаётся прежним. */
+#call-screen.mx-vcall .call-bar {
+  --mx9-b: clamp(38px, 11.2vw, 50px);
+  width: auto; max-width: calc(100vw - 16px); box-sizing: border-box;
+  flex-direction: row; align-items: center; justify-content: center; gap: 8px;
+  padding: 7px 10px; border-radius: 999px;
+  bottom: calc(14px + env(safe-area-inset-bottom));
+}
+#call-screen.mx-vcall .call-bar-grid { display: flex; flex-wrap: nowrap; align-items: center; justify-content: center; gap: 8px; width: auto; }
+#call-screen.mx-vcall .call-bar-extra { gap: 8px; align-items: center; }
+#call-screen.mx-vcall .call-bar .call-btn { width: var(--mx9-b); height: var(--mx9-b); }
+#call-screen.mx-vcall .call-bar .call-btn svg { width: calc(var(--mx9-b) * .5); height: calc(var(--mx9-b) * .5); }
+#call-screen.mx-vcall .call-bar-extra .call-btn { width: calc(var(--mx9-b) - 8px); height: calc(var(--mx9-b) - 8px); }
+#call-screen.mx-vcall .call-bar-extra .call-btn svg { width: calc((var(--mx9-b) - 8px) * .5); height: calc((var(--mx9-b) - 8px) * .5); }
+@media (max-width: 340px) {
+  #call-screen.mx-vcall .call-bar { gap: 5px; padding: 6px 8px; }
+  #call-screen.mx-vcall .call-bar-grid, #call-screen.mx-vcall .call-bar-extra { gap: 5px; }
+}
+
+/* ═════════ 5. «Одноразовое» — значок «1» вместо надписи ═════════ */
+.mx-once-chip.mx9-once {
+  width: 40px !important; min-width: 0 !important; height: 40px !important; padding: 0 !important; gap: 0 !important;
+  border-radius: 50% !important; font-size: 0 !important; line-height: 0; position: relative; flex: none;
+  color: #fff;
+  border: 1.5px solid rgba(255, 255, 255, .3) !important;
+  background: rgba(255, 255, 255, .1) !important;
+  -webkit-tap-highlight-color: transparent;
+  transition: background .2s ease, box-shadow .2s ease, color .2s ease, border-color .2s ease;
+}
+#mx7-sendcol #mx-once-rec.mx9-once {   /* панель записи голосового: круглая кнопка над отправкой */
+  width: 38px !important; height: 38px !important; padding: 0 !important; border-radius: 50% !important;
+  background: var(--surf2, var(--surf)) !important; color: var(--text); border-color: rgba(127, 127, 127, .35) !important;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .35);
+}
+#mx7-sendcol #mx-once-rec.mx9-once span { display: none !important; }
+.mx-once-chip.mx9-once .mx9-one-svg { width: 26px; height: 26px; display: block; overflow: visible; pointer-events: none; }
+.mx9-one { stroke-dasharray: 20; stroke-dashoffset: 0; }
+.mx9-ring { transform-box: fill-box; transform-origin: center; opacity: .85; }
+/* включено: заливка акцентом, мягкое свечение, вращающееся пунктирное кольцо и «дорисовывающаяся» единица */
+.mx-once-chip.mx9-once.on,
+#mx7-sendcol #mx-once-rec.mx9-once.on {
+  color: #fff !important; border-color: transparent !important;
+  background: linear-gradient(135deg, rgba(255, 255, 255, .3), rgba(255, 255, 255, 0) 55%), var(--accent) !important;
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, .2), 0 6px 18px rgba(0, 0, 0, .42);
+}
+.mx-once-chip.mx9-once.on .mx9-ring { opacity: 1; animation: mx9-spin 8s linear infinite; }
+.mx-once-chip.mx9-once.on .mx9-one { animation: mx9-draw .5s ease-out; }
+.mx-once-chip.mx9-once.on { animation: mx9-pop .4s cubic-bezier(.34, 1.45, .5, 1); }
+.mx-once-chip.mx9-once:active { scale: .92; }
+@keyframes mx9-spin { to { transform: rotate(360deg); } }
+@keyframes mx9-draw { from { stroke-dashoffset: 20; } to { stroke-dashoffset: 0; } }
+@keyframes mx9-pop { 0% { scale: .8; } 60% { scale: 1.14; } 100% { scale: 1; } }
+html.mx-noanim .mx-once-chip.mx9-once, html.mx-noanim .mx-once-chip.mx9-once * { animation: none !important; }
+
+/* ═════════ 6. Редактор фото: стикер/эмодзи как отдельный объект ═════════ */
+#mx9-st-layer { position: absolute; display: none; z-index: 3; touch-action: none; overflow: visible; -webkit-user-select: none; user-select: none; }
+#mx9-st-layer.on { display: block; }
+.mx9-st-box { position: absolute; box-sizing: border-box; border: 1.5px dashed rgba(255, 255, 255, .9); border-radius: 6px; cursor: grab; touch-action: none; }
+.mx9-st-img { width: 100%; height: 100%; display: block; pointer-events: none; -webkit-user-drag: none; user-select: none; filter: drop-shadow(0 2px 6px rgba(0, 0, 0, .35)); }
+.mx9-st-h { position: absolute; right: -14px; bottom: -14px; width: 28px; height: 28px; border-radius: 50%; background: #fff; box-shadow: 0 2px 8px rgba(0, 0, 0, .55);
+  display: flex; align-items: center; justify-content: center; cursor: nwse-resize; touch-action: none; }
+.mx9-st-h::after { content: ''; position: absolute; inset: -8px; }   /* увеличиваем зону нажатия, чтобы попадать пальцем */
+#mx9-st-bar { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(88px + env(safe-area-inset-bottom)); z-index: 4; display: none; gap: 14px; padding: 7px;
+  border-radius: 999px; background: rgba(20, 20, 24, .8); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); box-shadow: 0 8px 26px rgba(0, 0, 0, .5); }
+#mx9-st-bar.on { display: flex; }
+#mx9-st-bar button { width: 46px; height: 46px; border-radius: 50%; border: 0; padding: 0; display: flex; align-items: center; justify-content: center; color: #fff; background: rgba(255, 255, 255, .16); cursor: pointer; }
+#mx9-st-bar button:active { scale: .92; }
+#mx9-st-bar .mx9-st-ok { background: var(--accent, #2f9bff); }
