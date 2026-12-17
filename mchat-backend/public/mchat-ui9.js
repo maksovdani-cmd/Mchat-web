@@ -169,12 +169,44 @@
     const w = function (title, person, video) {
       const r = o.apply(this, arguments);
       const s = $('call-screen');
-      if (s) s.classList.toggle('mx-vcall', !!video);   // CSS «овала» включается только для видеозвонка
+      if (s) {
+        s.classList.toggle('mx-vcall', !!video);
+        s.classList.remove('mx-call-minimized', 'mx-more-open');
+        const b = $('call-minimize');
+        if (b) {
+          b.title = 'Свернуть звонок'; b.setAttribute('aria-label', b.title);
+          b.innerHTML = '<svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8M12 18v3"/></svg>';
+        }
+        const more = $('call-more');
+        if (more) more.setAttribute('aria-expanded', 'false');
+      }
       return r;
     };
     w.__mx9 = true;
     window.mxCallShowScreen = w;
   }
+
+  window.mxCallToggleMinimized = function () {
+    const s = $('call-screen');
+    if (!s) return;
+    const minimized = s.classList.toggle('mx-call-minimized');
+    s.classList.remove('mx-more-open');
+    const b = $('call-minimize');
+    if (b) {
+      b.title = minimized ? 'Развернуть звонок' : 'Свернуть звонок';
+      b.setAttribute('aria-label', b.title);
+      b.innerHTML = minimized
+        ? '<svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8M12 18v3M8 11l3-3 3 3"/></svg>'
+        : '<svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8M12 18v3"/></svg>';
+    }
+  };
+  window.mxCallToggleMore = function () {
+    const s = $('call-screen');
+    if (!s) return;
+    const open = s.classList.toggle('mx-more-open');
+    const b = $('call-more');
+    if (b) b.setAttribute('aria-expanded', String(open));
+  };
 
   /* ═════════ 5. «Одноразовое» — логотип вместо текста ═════════ */
   const ONE_LOGO =

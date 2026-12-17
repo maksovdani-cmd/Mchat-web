@@ -253,7 +253,7 @@
   function mountUi() {
     const screen = $('call-screen');
     if (!screen || $('call-mask')) return;
-    const row = $('call-extra');                      // верхняя «служебная» строка карточки управления звонком
+    const row = $('call-extra-menu');                 // дополнительные функции звонка
     if (!row) return;
     const btn = document.createElement('button');
     btn.className = 'call-btn'; btn.id = 'call-mask'; btn.title = 'Маски'; btn.type = 'button';
