@@ -96,6 +96,11 @@ model User {
   /// скрыть, на кого я подписан (другие не видят список «Подписки»)
   hideFollowing  Boolean  @default(false)
 
+  /// Mcoins — внутренняя валюта питомцев (покупка видов и слотов). Начисляют промокоды, золотое яйцо курицы и админ.
+  mcoins         Int      @default(0)
+  /// Сколько слотов под питомцев открыто (2 бесплатных, максимум 16)
+  petSlots       Int      @default(2)
+
   createdAt      DateTime @default(now())
   lastSeenAt     DateTime @default(now())
 
@@ -136,6 +141,9 @@ model User {
   moments        Moment[]
   momentViews    MomentView[]
   momentComments MomentComment[]
+  pets           Pet[]             @relation("UserPets")
+  petGrants      PetGrant[]
+  petPromoUses   PetPromoActivation[]
 }
 
 /// Доверенное устройство. Пока устройство известно — код при входе не нужен.
@@ -828,4 +836,142 @@ model NewsPost {
   deletedAt  DateTime?
 
   @@index([createdAt])
+}
+
+// ═══════════════════════════════ ПИТОМЦЫ ═══════════════════════════════
+
+enum PetStatus {
+  /// яйцо: 5 минут до вылупления
+  EGG
+  /// живой и активный (звёздочка): ест, пьёт, копит опыт
+  ALIVE
+  /// спячка: не ест, не копит опыт, не умирает (ручная или потому что звёздочка у другого питомца)
+  HIBERNATING
+  /// умер через 3 дня без еды и воды: в сцене могила R.I.P
+  DEAD
+}
+
+model Pet {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation("UserPets", fields: [userId], references: [id], onDelete: Cascade)
+  name      String
+  /// id вида из petCatalog.ts (cat, dog, parrot, fish, …)
+  species   String
+  breed     String    @default("")
+  coat      String    @default("")
+  /// какое пятнистое яйцо выбрал владелец (0–5)
+  eggSkin   Int       @default(0)
+  status    PetStatus @default(EGG)
+  /// «Звёздочка»: максимум у одного питомца пользователя (следит код, а не БД)
+  isStar    Boolean   @default(false)
+  /// спячку включил сам владелец кнопкой
+  manualHibernation Boolean @default(false)
+
+  level     Int       @default(1)
+  /// опыт внутри текущего уровня
+  xp        Float     @default(0)
+
+  /// сколько секунд еды / воды осталось в миске
+  foodSec   Int       @default(0)
+  waterSec  Int       @default(0)
+  /// день (YYYY-MM-DD), когда владелец уже забрал ежедневный пакет корма / воды
+  lastFoodDay  String?
+  lastWaterDay String?
+  /// до какого момента посчитаны опыт и еда
+  lastTickAt DateTime @default(now())
+  /// с какого момента миска пуста (от этого считаются 3 дня до смерти)
+  hungerSince DateTime?
+  /// сколько секунд голода накопилось к началу спячки (при пробуждении отсчёт продолжается)
+  hungerCarrySec Int  @default(0)
+  /// какое письмо о голоде уже отправлено (0–3)
+  letterStage Int     @default(0)
+
+  bornAt    DateTime  @default(now())
+  hatchAt   DateTime
+  hatchedAt DateTime?
+  diedAt    DateTime?
+
+  /// курица: когда будет следующее яйцо
+  nextEggAt DateTime?
+  eggCarrySec Int     @default(0)
+
+  /// 100 уровень: SILVER | GOLD | DIAMOND
+  material  String?
+  /// 60 уровень: цвет подсветки сцены (#rrggbb)
+  glowColor String?
+  /// 10 уровень: секретное фото в сердечке на будке (Media IMAGE владельца; гостям не отдаётся)
+  heartMediaId String?
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  letters   PetLetter[]
+
+  @@index([userId])
+  @@index([status])
+}
+
+/// Письмо от питомца («ты давно не приходил, я голоден»)
+model PetLetter {
+  id        String   @id @default(cuid())
+  petId     String
+  pet       Pet      @relation(fields: [petId], references: [id], onDelete: Cascade)
+  userId    String
+  /// 1 — проголодался, 2 — очень голоден, 3 — последние часы
+  stage     Int
+  readAt    DateTime?
+  createdAt DateTime @default(now())
+
+  @@index([userId, readAt])
+}
+
+/// Право получить вид (SPECIES, расходуется при получении яйца) или окрас (COAT, остаётся навсегда). Выдают промокоды.
+model PetGrant {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// SPECIES | COAT
+  kind      String
+  /// SPECIES: id вида; COAT: «вид:окрас», например jaguar:melanist
+  key       String
+  qty       Int      @default(1)
+  createdAt DateTime @default(now())
+
+  @@unique([userId, kind, key])
+}
+
+/// Промокод: по 3 активации (maxUses), после третьей становится неактивным
+model PetPromo {
+  id        String   @id @default(cuid())
+  code      String   @unique
+  /// ALL | SPECIES | COAT | LEVEL_ADD | LEVEL_TO | COINS
+  kind      String
+  species   String?
+  coat      String?
+  /// LEVEL_ADD: сколько уровней; LEVEL_TO: до какого уровня; COINS: сколько Mcoins
+  amount    Int?
+  label     String   @default("")
+  maxUses   Int      @default(3)
+  usedCount Int      @default(0)
+  active    Boolean  @default(true)
+  expiresAt DateTime?
+  createdAt DateTime @default(now())
+
+  activations PetPromoActivation[]
+}
+
+/// История активаций промокодов (один человек — один раз на код)
+model PetPromoActivation {
+  id        String   @id @default(cuid())
+  promoId   String
+  promo     PetPromo @relation(fields: [promoId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// что именно получил человек (короткое описание)
+  result    String   @default("")
+  createdAt DateTime @default(now())
+
+  @@unique([promoId, userId])
+  @@index([userId])
 }

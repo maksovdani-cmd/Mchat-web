@@ -1,0 +1,265 @@
+[
+  {
+    "code": "MCH-FMH3-FCPV",
+    "kind": "ALL",
+    "label": "ВСЕ животные: 16 слотов + доступ ко всем 17 видам"
+  },
+  {
+    "code": "MCH-3L6R-BQW5",
+    "kind": "SPECIES",
+    "species": "cat",
+    "label": "Вид: Кошка (cat)"
+  },
+  {
+    "code": "MCH-PE7X-SHG6",
+    "kind": "SPECIES",
+    "species": "dog",
+    "label": "Вид: Собака (dog)"
+  },
+  {
+    "code": "MCH-DJZQ-YP4F",
+    "kind": "SPECIES",
+    "species": "parrot",
+    "label": "Вид: Попугай (parrot)"
+  },
+  {
+    "code": "MCH-6EV7-WTTT",
+    "kind": "SPECIES",
+    "species": "fish",
+    "label": "Вид: Рыба (fish)"
+  },
+  {
+    "code": "MCH-VK7P-ZRGX",
+    "kind": "SPECIES",
+    "species": "brown_bear",
+    "label": "Вид: Бурый медведь (brown_bear)"
+  },
+  {
+    "code": "MCH-TFBZ-GLQ4",
+    "kind": "SPECIES",
+    "species": "polar_bear",
+    "label": "Вид: Белый медведь (polar_bear)"
+  },
+  {
+    "code": "MCH-R9G4-6S68",
+    "kind": "SPECIES",
+    "species": "owl",
+    "label": "Вид: Сова (owl)"
+  },
+  {
+    "code": "MCH-DHEV-NGUQ",
+    "kind": "SPECIES",
+    "species": "golden_eagle",
+    "label": "Вид: Беркут (golden_eagle)"
+  },
+  {
+    "code": "MCH-C6YS-F9VS",
+    "kind": "SPECIES",
+    "species": "bald_eagle",
+    "label": "Вид: Белоголовый орёл (bald_eagle)"
+  },
+  {
+    "code": "MCH-H5BR-VXPX",
+    "kind": "SPECIES",
+    "species": "peregrine_falcon",
+    "label": "Вид: Сапсан (peregrine_falcon)"
+  },
+  {
+    "code": "MCH-4428-B2SG",
+    "kind": "SPECIES",
+    "species": "wolf",
+    "label": "Вид: Волк (wolf)"
+  },
+  {
+    "code": "MCH-96NX-CX2W",
+    "kind": "SPECIES",
+    "species": "tiger",
+    "label": "Вид: Тигр (tiger)"
+  },
+  {
+    "code": "MCH-Q8GU-WHGE",
+    "kind": "SPECIES",
+    "species": "lion",
+    "label": "Вид: Лев (lion)"
+  },
+  {
+    "code": "MCH-6PV5-GKU8",
+    "kind": "SPECIES",
+    "species": "leopard",
+    "label": "Вид: Леопард (leopard)"
+  },
+  {
+    "code": "MCH-BG7E-LDBH",
+    "kind": "SPECIES",
+    "species": "jaguar",
+    "label": "Вид: Ягуар (jaguar)"
+  },
+  {
+    "code": "MCH-MMPF-9MNA",
+    "kind": "SPECIES",
+    "species": "snow_leopard",
+    "label": "Вид: Снежный барс (snow_leopard)"
+  },
+  {
+    "code": "MCH-GN99-ECED",
+    "kind": "SPECIES",
+    "species": "chicken",
+    "label": "Вид: Курица (chicken)"
+  },
+  {
+    "code": "MCH-9QWD-98ZH",
+    "kind": "COAT",
+    "species": "cat",
+    "coat": "cosmic",
+    "label": "Окрас: Кошка: Космический (cat:cosmic)"
+  },
+  {
+    "code": "MCH-UQ7X-VTN6",
+    "kind": "COAT",
+    "species": "cat",
+    "coat": "ember",
+    "label": "Окрас: Кошка: Огненный (cat:ember)"
+  },
+  {
+    "code": "MCH-4TUV-H4GS",
+    "kind": "COAT",
+    "species": "dog",
+    "coat": "ice",
+    "label": "Окрас: Собака: Ледяной (dog:ice)"
+  },
+  {
+    "code": "MCH-RZFZ-YE9E",
+    "kind": "COAT",
+    "species": "dog",
+    "coat": "cosmic",
+    "label": "Окрас: Собака: Космический (dog:cosmic)"
+  },
+  {
+    "code": "MCH-VP3A-JCZ3",
+    "kind": "COAT",
+    "species": "parrot",
+    "coat": "rainbow",
+    "label": "Окрас: Попугай: Радужный (parrot:rainbow)"
+  },
+  {
+    "code": "MCH-TB3A-XKVF",
+    "kind": "COAT",
+    "species": "fish",
+    "coat": "koi",
+    "label": "Окрас: Рыба: Кои (fish:koi)"
+  },
+  {
+    "code": "MCH-TZC4-8C3Q",
+    "kind": "COAT",
+    "species": "wolf",
+    "coat": "white",
+    "label": "Окрас: Волк: Белый (wolf:white)"
+  },
+  {
+    "code": "MCH-HFMD-VDSC",
+    "kind": "COAT",
+    "species": "wolf",
+    "coat": "black",
+    "label": "Окрас: Волк: Чёрный (wolf:black)"
+  },
+  {
+    "code": "MCH-DKJ7-FXD4",
+    "kind": "COAT",
+    "species": "wolf",
+    "coat": "red",
+    "label": "Окрас: Волк: Рыжий (wolf:red)"
+  },
+  {
+    "code": "MCH-PHCR-WYB5",
+    "kind": "COAT",
+    "species": "tiger",
+    "coat": "white",
+    "label": "Окрас: Тигр: Белый (tiger:white)"
+  },
+  {
+    "code": "MCH-UK6A-Q3KD",
+    "kind": "COAT",
+    "species": "tiger",
+    "coat": "golden",
+    "label": "Окрас: Тигр: Золотой (tiger:golden)"
+  },
+  {
+    "code": "MCH-DTNK-NUNQ",
+    "kind": "COAT",
+    "species": "lion",
+    "coat": "white",
+    "label": "Окрас: Лев: Белый (lion:white)"
+  },
+  {
+    "code": "MCH-TTBT-EL59",
+    "kind": "COAT",
+    "species": "lion",
+    "coat": "dark",
+    "label": "Окрас: Лев: Тёмногривый (lion:dark)"
+  },
+  {
+    "code": "MCH-D856-EUBT",
+    "kind": "COAT",
+    "species": "leopard",
+    "coat": "black",
+    "label": "Окрас: Леопард: Чёрная пантера (leopard:black)"
+  },
+  {
+    "code": "MCH-PSH8-4JH8",
+    "kind": "COAT",
+    "species": "jaguar",
+    "coat": "spotted",
+    "label": "Окрас: Ягуар: Пятнистый (jaguar:spotted)"
+  },
+  {
+    "code": "MCH-VXCN-J47T",
+    "kind": "COAT",
+    "species": "jaguar",
+    "coat": "melanist",
+    "label": "Окрас: Ягуар: Чёрный меланист (jaguar:melanist)"
+  },
+  {
+    "code": "MCH-27J9-MZGK",
+    "kind": "COAT",
+    "species": "snow_leopard",
+    "coat": "ghost",
+    "label": "Окрас: Снежный барс: Призрачный (snow_leopard:ghost)"
+  },
+  {
+    "code": "MCH-WMJX-4C8R",
+    "kind": "COAT",
+    "species": "chicken",
+    "coat": "black",
+    "label": "Окрас: Курица: Чёрная (chicken:black)"
+  },
+  {
+    "code": "MCH-FJSY-GWRB",
+    "kind": "LEVEL_ADD",
+    "amount": 10,
+    "label": "Уровень +10"
+  },
+  {
+    "code": "MCH-6GT3-ZJ6Z",
+    "kind": "LEVEL_ADD",
+    "amount": 20,
+    "label": "Уровень +20"
+  },
+  {
+    "code": "MCH-YVUV-7SDS",
+    "kind": "LEVEL_TO",
+    "amount": 100,
+    "label": "Сразу 100 уровень"
+  },
+  {
+    "code": "MCH-SNJV-VK5T",
+    "kind": "COINS",
+    "amount": 50,
+    "label": "50 Mcoins"
+  },
+  {
+    "code": "MCH-7MAN-5ZGS",
+    "kind": "COINS",
+    "amount": 200,
+    "label": "200 Mcoins"
+  }
+]
