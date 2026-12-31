@@ -32,6 +32,8 @@ import { usersRouter } from './routes/users';
 import { securityRouter } from './routes/security';
 import { newsRouter } from './routes/news';
 import { petsRouter } from './routes/pets';
+import { liveRouter } from './routes/live';
+import { liveBoot } from './services/live';
 import { seedPromosFromFile, tickAllPets } from './services/pets';
 import { ensureSystemAccounts } from './services/system';
 import { expireStaleAlerts } from './services/security';
@@ -139,12 +141,13 @@ app.use('/api/titles', titlesRouter);
 app.use('/api/security', securityRouter);
 app.use('/api/news', newsRouter);
 app.use('/api/pets', petsRouter);
+app.use('/api/live', liveRouter);
 app.use('/api', usersRouter); // /api/me, /api/users/*, /api/me/devices
 app.use('/api', (_req, res) => res.status(404).json({ error: 'not_found' }));
 
 // ── Фронтенд (твои HTML/CSS/JS лежат в public/) ──
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');
-const NO_CACHE_FILES = /(sw\.js|index\.html|mchat-textsplit\.js|mchat-drafts\.js|manifest\.webmanifest|mchat-api\.js|mchat-ext\.js|mchat-fixes\.js|mchat-fixes\.css|mchat-features\.js|mchat-features\.css|mchat-series[0-9]\.(js|css)|Mchat-series[0-9]\.(js|css)|mchat-player\.(js|css)|mchat-pets(-art|-scene)?\.(js|css)|mchat-system\.(js|css)|i18n\.js|masks\.js|script\.js|style\.css)$/;
+const NO_CACHE_FILES = /(sw\.js|index\.html|mchat-textsplit\.js|mchat-drafts\.js|manifest\.webmanifest|mchat-api\.js|mchat-ext\.js|mchat-fixes\.js|mchat-fixes\.css|mchat-features\.js|mchat-features\.css|mchat-series[0-9]\.(js|css)|Mchat-series[0-9]\.(js|css)|mchat-player\.(js|css)|mchat-pets(-art|-scene)?\.(js|css)|mchat-live(-i18n|-ghost)?\.(js|css)|mchat-system\.(js|css)|i18n\.js|masks\.js|script\.js|style\.css)$/;
 // Клиент звонков (/vendor/zego.js, ≈2 МБ): версия указана в адресе (?v=…), поэтому его можно кэшировать надолго.
 // Заменяя файл, меняй MX_ZEGO_VERSION в script.js.
 const isVendor = (abs: string) => abs.split(path.sep).includes('vendor');
@@ -195,6 +198,7 @@ setInterval(() => expireStaleAlerts().catch((e) => console.error('expire login a
 // Питомцы: вылупление яйца, голод, письма и смерть наступают вовремя, даже когда владелец не заходит в приложение
 tickAllPets().catch((e) => console.error('pets tick', e));
 setInterval(() => tickAllPets().catch((e) => console.error('pets tick', e)), 10 * 60 * 1000).unref();
+liveBoot().catch((e) => console.error('live boot', e)); // MLive: закрыть «зависшие» эфиры прошлого запуска и включить таймер статистики
 seedPromosFromFile().catch((e) => console.error('pet promos seed', e)); // готовые промокоды из prisma/pet-promos.json (повторно не дублируются)
 
 const expireNow = () => expireVerifications().catch((e) => console.error('expire verifications', e));

@@ -39,7 +39,7 @@ const TOKEN_TTL_SEC = 2 * 60 * 60;
  * генератора так не делает — ZEGO не мог расшифровать такой токен и отвечал ошибкой входа 1002099 («токен не принят»).
  * Токен привязан к одной комнате и пользователю: войти в чужой звонок с ним нельзя.
  */
-function generateToken04(appId: number, userId: string, secret: string, ttlSec: number, payload: string): string {
+export function generateToken04(appId: number, userId: string, secret: string, ttlSec: number, payload: string): string {
   if (secret.length !== 32) throw new Error('ZEGO_SERVER_SECRET должен быть ровно 32 символа');
   const ctime = Math.floor(Date.now() / 1000);
   const info = {

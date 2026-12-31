@@ -73,3 +73,8 @@ export const leaveUserFromChat = (userId: string, chatId: string) => {
 export const emitToRooms = (rooms: string[], event: string, payload: unknown) => {
   if (rooms.length) io?.to(rooms).emit(event, payload);
 };
+
+/** Произвольные комнаты (эфиры MLive): сервер сам подписывает живые сокеты пользователя. */
+export const joinUserToRoom = (userId: string, room: string) => { io?.in(`user:${userId}`).socketsJoin(room); };
+export const leaveUserFromRoom = (userId: string, room: string) => { io?.in(`user:${userId}`).socketsLeave(room); };
+export const emitToRoom = (room: string, event: string, payload: unknown) => { io?.to(room).emit(event, payload); };

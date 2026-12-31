@@ -100,6 +100,8 @@ model User {
   mcoins         Int      @default(0)
   /// Сколько слотов под питомцев открыто (2 бесплатных, максимум 16)
   petSlots       Int      @default(2)
+  /// Активный MLive-аккаунт (ник) этого пользователя; null — «вышел из MLive»
+  liveProfileId  String?
 
   createdAt      DateTime @default(now())
   lastSeenAt     DateTime @default(now())
@@ -142,6 +144,7 @@ model User {
   momentViews    MomentView[]
   momentComments MomentComment[]
   pets           Pet[]             @relation("UserPets")
+  liveProfiles   LiveProfile[]     @relation("UserLiveProfiles")
   petGrants      PetGrant[]
   petPromoUses   PetPromoActivation[]
 }
@@ -974,4 +977,79 @@ model PetPromoActivation {
 
   @@unique([promoId, userId])
   @@index([userId])
+}
+
+// ═══════════════════════════════ MLIVE (стримы) ═══════════════════════════════
+
+enum LiveMode {
+  VIEWER
+  STREAMER
+}
+
+enum LiveStatus {
+  LIVE
+  ENDED
+}
+
+/// MLive-аккаунт: публичный ник, привязан к аккаунту Mchat (у одного Mchat-аккаунта их может быть до 3)
+model LiveProfile {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation("UserLiveProfiles", fields: [userId], references: [id], onDelete: Cascade)
+  nick      String
+  nickLower String   @unique
+  mode      LiveMode @default(VIEWER)
+  createdAt DateTime @default(now())
+
+  streams   LiveStream[]
+  followers LiveFollow[] @relation("LiveFollowHost")
+  following LiveFollow[] @relation("LiveFollowFollower")
+
+  @@index([userId])
+}
+
+/// Подписка на стримера (внутри MLive)
+model LiveFollow {
+  followerId String
+  follower   LiveProfile @relation("LiveFollowFollower", fields: [followerId], references: [id], onDelete: Cascade)
+  hostId     String
+  host       LiveProfile @relation("LiveFollowHost", fields: [hostId], references: [id], onDelete: Cascade)
+  createdAt  DateTime    @default(now())
+
+  @@id([followerId, hostId])
+  @@index([hostId])
+}
+
+/// Один эфир + его итоги для аналитики
+model LiveStream {
+  id             String     @id @default(cuid())
+  hostId         String
+  host           LiveProfile @relation(fields: [hostId], references: [id], onDelete: Cascade)
+  title          String
+  status         LiveStatus @default(LIVE)
+  roomId         String
+  startedAt      DateTime   @default(now())
+  endedAt        DateTime?
+  lastPingAt     DateTime   @default(now())
+  durationSec    Int        @default(0)
+  peakViewers    Int        @default(0)
+  uniqueViewers  Int        @default(0)
+  likes          Int        @default(0)
+  messages       Int        @default(0)
+  newFollowers   Int        @default(0)
+
+  views          LiveView[]
+
+  @@index([hostId, startedAt])
+  @@index([status])
+}
+
+/// Кто из зрителей заходил на эфир (для подсчёта уникальных просмотров)
+model LiveView {
+  streamId  String
+  stream    LiveStream  @relation(fields: [streamId], references: [id], onDelete: Cascade)
+  profileId String
+  joinedAt  DateTime    @default(now())
+
+  @@id([streamId, profileId])
 }

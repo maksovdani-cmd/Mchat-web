@@ -43,6 +43,7 @@
 <link rel="stylesheet" href="mchat-player.css">
 <link rel="stylesheet" href="mchat-system.css">
 <link rel="stylesheet" href="mchat-pets.css">
+<link rel="stylesheet" href="mchat-live.css">
 <link rel="stylesheet" href="mchat-ui9.css">
 </head>
 <body>
@@ -319,6 +320,14 @@
       <div class="sitem" onclick="openNotificationSettings()">
         <div class="sico" style="background:#f59e0b18"><svg fill="none" stroke="#f59e0b" stroke-width="2" viewBox="0 0 24 24"><path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9M13.73 21a2 2 0 01-3.46 0"/></svg></div>
         <div class="stxt" id="notifications-item">Уведомления</div>
+        <svg class="chev" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg>
+      </div>
+    </div>
+    <div class="ssec">
+      <div class="slbl">MLive</div>
+      <div class="sitem" id="mlive-item" onclick="mxLive.open()">
+        <div class="sico" style="background:#ff2d5518"><svg fill="none" stroke="#ff2d55" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M10 9.5l5 2.5-5 2.5z" fill="#ff2d55"/></svg></div>
+        <div class="stxt">MLive — стримы</div>
         <svg class="chev" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg>
       </div>
     </div>
@@ -928,6 +937,9 @@
 <script src="mchat-pets-art.js"></script>
 <script src="mchat-pets-scene.js"></script>
 <script src="mchat-pets.js"></script>
+<script src="mchat-live-i18n.js"></script>
+<script src="mchat-live-ghost.js"></script>
+<script src="mchat-live.js"></script>
 <script src="mchat-stage1.js"></script>
 <script src="mchat-ui9.js"></script>
 </body>

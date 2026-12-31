@@ -478,6 +478,7 @@
 "Питомцы": "Pets",
 "Питомец": "Pet",
 "Получить яйцо": "Get an egg",
+"MLive — стримы": "MLive — streams",
 "Промокод": "Promo code",
 "Уведомления включены": "Notifications enabled",
 "Уведомления выключены": "Notifications turned off",
